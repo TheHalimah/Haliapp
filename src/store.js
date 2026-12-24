@@ -14,7 +14,7 @@ if (__EMULATOR__) {
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-const empty = () => ({ user: null, loaded: false, settings: {}, helper: null, tx: [], budgets: {}, goals: [], savings: [], subs: [], days: {}, rules: {}, later: [] });
+const empty = () => ({ user: null, loaded: false, settings: {}, helper: null, tx: [], budgets: {}, goals: [], savings: [], subs: [], days: {}, rules: {}, later: [], habits: [], habitlog: {}, tasks: [], notes: [], push: null });
 export const state = empty();
 let stops = [];
 let notify = () => {};
@@ -49,6 +49,11 @@ function listen() {
   on('days', col('days'), (s) => { state.days = map(s); });
   on('rules', col('rules'), (s) => { state.rules = Object.fromEntries(s.docs.map((d) => [d.id, d.data().cat])); });
   on('later', col('later'), (s) => { state.later = list(s); });
+  on('push', mine('settings', 'push'), (s) => { state.push = s.data() || null; });
+  on('habits', col('habits'), (s) => { state.habits = list(s).sort((a, b) => (a.order || 0) - (b.order || 0)); });
+  on('habitlog', col('habitlog'), (s) => { state.habitlog = map(s); });
+  on('tasks', col('tasks'), (s) => { state.tasks = list(s); });
+  on('notes', col('notes'), (s) => { state.notes = list(s).sort((a, b) => (b.changed || 0) - (a.changed || 0)); });
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -61,7 +66,7 @@ onAuthStateChanged(auth, (user) => {
 
 // Writes are saved on the phone first and sent when there is internet, so the screen
 // does not wait for them. A refusal by the database is reported through onError.
-const run = (promise) => { promise.catch(onError); };
+const run = (promise) => promise.catch(onError);
 export const save = (name, id, data) => run(setDoc(mine(name, id), data, { merge: true }));
 export const replace = (name, id, data) => run(setDoc(mine(name, id), data));
 export const add = (name, data) => run(addDoc(collection(db, 'users', auth.currentUser.uid, name), data));
@@ -72,6 +77,7 @@ export const saveMany = (writes) => {
   run(batch.commit());
 };
 export const append = arrayUnion;
+export const newId = () => doc(collection(db, 'x')).id;
 
 export const signIn = (email, password) => signInWithEmailAndPassword(auth, email, password);
 export const signUp = (email, password) => createUserWithEmailAndPassword(auth, email, password);

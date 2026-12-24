@@ -7,6 +7,10 @@ import { naira } from './logic.js';
 import * as voice from './voice.js';
 import { makePin, checkPin } from './pin.js';
 import helperSource from './helper.gs';
+import { today, nice, soon, fail } from './shared.js';
+import * as P from './plan.js';
+import * as push from './push.js';
+import { habitOn, slotsFrom } from './reminders.js';
 
 const view = $('#view');
 let page = 'today';
@@ -18,8 +22,6 @@ let unlocked = false;
 let hiddenAt = 0;
 let pending = false;
 
-const today = () => L.dayKey();
-const nice = (key, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => L.fromKey(key).toLocaleDateString('en-GB', opts);
 const monthName = (m) => nice(m, { month: 'long', year: 'numeric' });
 const txs = () => L.classify(state.tx, state.rules, state.settings.ownNames);
 const budgetItems = (m = L.monthKey()) => state.budgets[m]?.items || [];
@@ -28,7 +30,6 @@ const catsFor = (dir) => [...(dir === 'in' ? L.INCOME_CATEGORIES : spendCats()),
 const savedIn = (m) => state.savings.filter((s) => s.date.startsWith(m)).reduce((o, s) => ({ ...o, [s.goal]: (o[s.goal] || 0) + s.amount }), {});
 const monthTotals = (m) => L.totals(txs(), `${m}-01`, `${m}-31`);
 const mindLocked = () => Boolean(state.settings.pin) && !unlocked;
-const fail = (message) => toast(message);
 const round = (n) => naira(Math.round(n));
 
 // A picture for each budget line, chosen from the words in its name.
@@ -57,16 +58,24 @@ function todayView() {
   const day = state.days[today()] || {};
   const subs = state.subs.map((s) => ({ ...s, due: L.nextDue(s.day) })).filter((s) => s.due <= L.addDays(today(), 5));
   const first = !state.tx.length && !budget.length;
-  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></header>
+  const tasks = L.groupTasks(state.tasks);
+  const due = [...tasks.late, ...tasks.today];
+  const before = L.addDays(today(), -1);
+  // Ask once about yesterday, so a missed day always has a reason.
+  const told = (x) => { const at = habitOn(x, state.habitlog, before); return at.done || at.skip; };
+  const missed = state.habits.find((x) => x.every === 'day' && x.goal === 1 && x.start <= before && !told(x));
+  return h`<header class="hello"><div><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></div><button class="round" data-go="settings" aria-label="Settings">${icon('gear')}</button></header>
   ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', budget.length ? (left < 0 ? 'Over budget by' : `Left in ${nice(today(), { month: 'long' })}`) : `Spent in ${nice(today(), { month: 'long' })}`, naira(budget.length ? Math.abs(left) : t.spent), budget.length ? `of ${naira(limit)}` : `${naira(spentToday)} today`)}
-  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget and savings goals, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
+  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
+  ${missed && h`<section class="card butter"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
+  ${state.habits.length > 0 && h`<section class="card"><div class="between"><h2>Habits</h2><button class="link" data-act="part" data-part="habits">See all</button></div><ul class="list habits">${state.habits.map((x) => P.habitRow(x, today()))}</ul></section>`}
+  ${due.length > 0 && h`<section class="card"><div class="between"><h2>To do today</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${due.slice(0, 6).map(P.taskRow)}</ul></section>`}
   <section class="card row"><span><h2>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</h2><small>${day.checkin ? 'Well done for showing up' : 'One minute, just for you'}</small></span><button class="btn small ${day.checkin ? 'quiet' : ''}" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${day.checkin ? 'See it' : 'Check in'}</button></section>
   ${open.length > 0 && h`<button class="card row" data-go="money"><span><b>${open.length} to sort</b><small>Tell Hali what ${open.length === 1 ? 'this was' : 'these were'} for</small></span>${icon('next')}</button>`}
   ${near.map((b) => h`<button class="card row warn" data-go="money"><span><b>${b.cat} is ${b.state === 'over' ? 'over budget' : 'almost used up'}</b><small>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left of ${naira(b.limit)}`}</small></span>${icon('next')}</button>`)}
   ${subs.map((s) => h`<div class="card row"><span><b>${s.name} renews ${s.due === today() ? 'today' : nice(s.due)}</b><small>${naira(s.amount)}</small></span></div>`)}
   ${L.fromKey(today()).getDay() === 0 && h`<button class="card row butter" data-act="recapNow"><span><b>Your Sunday money recap is ready</b><small>See where this week\u2019s money went</small></span>${icon('next')}</button>`}
-  ${latest.length > 0 && h`<section class="plainlist"><div class="between"><h2>Latest</h2><small>${naira(spentToday)} spent today</small></div><ul class="list">${latest.map(txRow)}</ul></section>`}
-  ${state.later.length > 0 && h`<section class="card"><h2>Saved for later</h2><p class="muted">Tasks, reminders and habits get their own pages in Phase 2. Until then, Hali keeps these here.</p><ul class="list">${state.later.map((l) => h`<li><span>${l.text}</span><button class="link" data-act="doneLater" data-id="${l.id}">Done</button></li>`)}</ul></section>`}`;
+  ${latest.length > 0 && h`<section class="plainlist"><div class="between"><h2>Latest</h2><small>${naira(spentToday)} spent today</small></div><ul class="list">${latest.map(txRow)}</ul></section>`}`;
 }
 
 // ---------- Money ----------
@@ -272,11 +281,15 @@ function subSheet(id) {
 }
 
 // ---------- Assistant ----------
-const LABEL = { spend: 'Money out', income: 'Money in', saving: 'Savings', checkin: 'Check-in', journal: 'Journal', gratitude: 'Good thing', later: 'Saved for later' };
+const LABEL = { spend: 'Money out', income: 'Money in', saving: 'Savings', checkin: 'Check-in', journal: 'Journal', gratitude: 'Good thing', task: 'Task', habit: 'Habit', list: 'List', note: 'Note' };
 function describe(i) {
   if (i.type === 'spend' || i.type === 'income') return `${naira(i.amount)}, ${i.who} (${i.cat})${i.date === today() ? '' : `, ${nice(i.date)}`}`;
   if (i.type === 'saving') return `${naira(i.amount)}${state.goals.length ? '' : '. Add a savings goal first'}`;
   if (i.type === 'checkin') return [i.score && FACES[i.score], i.moods.join(', '), i.rest && `rest ${i.rest}/5`, i.stress && `stress ${i.stress}/5`, i.energy && `energy ${i.energy}/5`].filter(Boolean).join(' · ');
+  if (i.type === 'task') return [i.text, i.due && soon(i.due), i.time].filter(Boolean).join(' · ');
+  if (i.type === 'habit') return `${i.name}: ${i.done ? (i.count ? i.count.toLocaleString('en-NG') : 'done') : `not done (${i.reason.toLowerCase()})`}${i.date === today() ? '' : `, ${nice(i.date)}`}`;
+  if (i.type === 'list') return `${i.title}: ${i.items.join(', ')}`;
+  if (i.type === 'note') return i.title ? `${i.title}. ${i.text}` : i.text;
   return i.text;
 }
 function saveItems(items) {
@@ -286,7 +299,7 @@ function saveItems(items) {
     const old = state.days[i.date] || {};
     if (i.type === 'spend' || i.type === 'income') db.add('tx', { dir: i.type === 'spend' ? 'out' : 'in', amount: i.amount, date: i.date, who: i.who, cat: i.cat, time: '', source: 'voice' });
     if (i.type === 'saving' && state.goals.length) recordSaving(i.amount, i.date);
-    if (i.type === 'later') db.add('later', { text: i.text });
+    P.saveSpoken(i);
     if (i.type === 'journal') day(i.date).journal = [day(i.date).journal ?? old.journal, i.text].filter(Boolean).join('\n\n');
     if (i.type === 'gratitude') day(i.date).gratitude = [...(day(i.date).gratitude ?? old.gratitude ?? []).filter(Boolean), i.text];
     if (i.type === 'checkin') {
@@ -298,7 +311,7 @@ function saveItems(items) {
 }
 function assistant() {
   flushJournal();
-  sheet('Tell Hali', h`<div data-step><p>Say or type anything. For example: \u201cI spent 5k on fuel and today was stressful.\u201d</p>
+  sheet('Tell Hali', h`<div data-step><p>Say or type anything. For example: \u201cI spent 5k on fuel, I\u2019ve prayed, and remind me to call Mum tomorrow at 4.\u201d</p>
     <button type="button" class="talk" id="talk">${icon('mic')}<span>Tap and speak</span></button>
     <textarea name="words" rows="3" aria-label="Or type it" placeholder="Or type it here"></textarea><button class="btn wide" value="sort">Sort it</button></div>`,
   async (f, button, d) => {
@@ -334,13 +347,18 @@ function assistant() {
 function settingsView() {
   const s = state.settings;
   const last = state.helper?.last && new Date(state.helper.last);
-  return h`<header class="top"><h1>Settings</h1></header>
+  const old = state.helper && !(state.helper.version >= 2);
+  return h`<header class="top"><button class="round" data-go="today" aria-label="Back to today">${icon('back')}</button><h1>Settings</h1></header>
   <section class="card"><h2>About you</h2><form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form></section>
-  <section class="card"><h2>Bank emails</h2><p>${last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not connected yet. The helper runs in your own Google account.'}</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p></section>
+  <section class="card"><h2>Reminders</h2><p>${push.isOn() ? 'On for this device.' : 'Off for this device. Turn them on for each phone that should remind you.'}</p>
+    ${push.isOn() && (!last || old) && h`<p class="error">${old ? 'One more step: copy the new helper below and paste it over the old one.' : 'One more step: set up the helper below. It sends the reminders.'}</p>`}
+    ${push.isOn() && h`<form data-form="first">${field('First reminder of the day', 'first', state.push?.first || '06:00', 'type="time" required')}<p class="muted">Then every 4 hours until you\u2019re done: ${slotsFrom(state.push?.first).map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join(', ')}. Silent from 11 p.m.</p><button class="btn small">Save</button></form>`}
+    <button class="btn small ${push.isOn() ? 'quiet' : ''}" data-act="${push.isOn() ? 'pushOff' : 'pushOn'}">${push.isOn() ? 'Turn off on this device' : 'Turn on reminders'}</button></section>
+  <section class="card"><h2>Hali\u2019s helper</h2><p>It reads your bank alert emails and sends your reminders. ${last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not connected yet. The helper runs in your own Google account.'}</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p></section>
   <section class="card"><h2>Voice key</h2><p>${s.groqKey ? 'Your Groq key is saved.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form></section>
   <section class="card"><h2>Journal PIN</h2><p>${s.pin ? 'Your journal is locked with a PIN.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button></section>
   <section class="card"><h2>People I trust</h2>${s.people?.length ? h`<ul class="list">${s.people.map((p, i) => h`<li class="between"><span><b>${p.name}</b><small>${p.phone}</small></span><button class="link" data-act="removePerson" data-i="${i}">Remove</button></li>`)}</ul>` : h`<p>They appear on your hard day page.</p>`}<button class="link" data-act="addPerson">Add someone</button></section>
-  <section class="card"><h2>Starter file</h2><p>Load the budget and savings goals Claude prepared for you.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label></section>
+  <section class="card"><h2>Starter file</h2><p>Load the budget, savings goals and habits Claude prepared for you. Loading it again won\u2019t repeat anything.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label></section>
   <section class="card"><p>Signed in as ${state.user.email}</p><button class="link" data-act="signOut">Sign out</button></section>`;
 }
 function pinSheet() {
@@ -361,11 +379,15 @@ async function loadStarter(file) {
   if (data.settings) writes.push({ name: 'settings', id: 'main', data: { ...data.settings, ...(state.settings.name ? { name: state.settings.name } : {}) } });
   for (const [m, items] of Object.entries(data.budgets || {})) if (!budgetItems(m).length) writes.push({ name: 'budgets', id: m, data: { items } });
   (data.goals || []).forEach((g, order) => { if (!state.goals.some((x) => x.name === g.name)) writes.push({ name: 'goals', data: { ...g, order: state.goals.length + order } }); });
+  (data.habits || []).forEach((x, order) => { if (!state.habits.some((y) => y.name === x.name)) writes.push({ name: 'habits', data: { ...x, start: today(), order: state.habits.length + order } }); });
   db.saveMany(writes);
-  toast('Loaded. Have a look at your Money page.');
+  toast('Loaded. Your budget, goals and habits are in.');
 }
 
 const actions = {
+  ...P.planActions,
+  pushOn: async () => { try { await push.turnOn(); render(true); toast('Reminders are on for this device.'); } catch (err) { fail(err.message); } },
+  pushOff: async () => { await push.turnOff(); render(true); toast('Reminders are off for this device.'); },
   addTx: () => txSheet(), editTx: (e) => txSheet(e.id), sort: (e) => sortSheet(e.id), sortTransfer: (e) => {
     const t = txs().find((x) => x.id === e.id);
     const other = txs().find((x) => x.id !== t.id && x.suggest && x.dir !== t.dir && x.amount === t.amount && x.bank !== t.bank);
@@ -377,7 +399,7 @@ const actions = {
   goal: (e) => goalSheet(e.id), saveMoney: saveSheet, sub: (e) => subSheet(e.id), recapNow: () => { week = today(); go('recap'); },
   checkin: checkinSheet, goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
   pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
-  doneLater: (e) => db.remove('later', e.id), setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
+  setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
   removePerson: (e) => db.save('settings', 'main', { people: state.settings.people.filter((_, i) => i !== Number(e.i)) }),
   forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to Hali. Your PIN will be removed and you can choose a new one in Settings.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
     try { await db.confirmPassword(f.get('password')); } catch { throw new Error('That password is not right, or there is no internet.'); }
@@ -387,9 +409,11 @@ const actions = {
     const key = db.auth.currentUser.refreshToken;
     try { await navigator.clipboard.writeText(helperSource.replace('PASTE_KEY', key)); toast('Copied. Now paste it into Google Apps Script.'); } catch { fail('Your browser blocked copying. Please try in Chrome on your MacBook.'); }
   },
-  signOut: () => { flushJournal(); db.leave(); },
+  signOut: async () => { flushJournal(); P.flushNote(); await push.turnOff(); db.leave(); },
 };
 const forms = {
+  ...P.planForms,
+  first: (f) => { db.save('settings', 'push', { first: f.get('first') }); toast('Saved.'); },
   name: (f) => { db.save('settings', 'main', { name: f.get('name').trim(), ownNames: f.get('own').split(',').map((x) => x.trim()).filter(Boolean) }); toast('Saved.'); },
   key: (f, form) => { const key = f.get('key').trim(); need(/^gsk_\w{20,}$/.test(key), 'A Groq key starts with gsk_. Please copy it again.'); db.save('settings', 'main', { groqKey: key }); form.reset(); toast('Voice is on.'); },
   unlock: async (f, form) => {
@@ -418,21 +442,27 @@ const signView = () => h`<section class="sign"><div class="mark"><h1>Hali</h1>${
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
-const pages = { today: todayView, money: moneyView, recap: recapView, mind: mindView, settings: settingsView };
+const pages = { today: todayView, money: moneyView, recap: recapView, mind: mindView, settings: settingsView, plan: P.planView, note: P.noteView };
+const TAB = { recap: 'money', note: 'plan', settings: 'today' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
   const typing = view.contains(document.activeElement) && document.activeElement.matches('input:not([type=file]),textarea');
-  if (!force && (typing || voice.recording() || journalDraft)) { pending = true; return; }
+  if (!force && (typing || voice.busy() || journalDraft || P.hasDraft() || P.isWorking())) { pending = true; return; }
   pending = false;
   const signedIn = Boolean(state.user);
   document.body.classList.toggle('out', !signedIn);
-  document.body.classList.toggle('journal', signedIn && state.loaded && page === 'mind' && !mindLocked());
+  document.body.classList.toggle('journal', signedIn && state.loaded && (page === 'note' || (page === 'mind' && !mindLocked())));
   view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening Hali</p>` : pages[page]()).toString();
-  document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (page === 'recap' ? 'money' : page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (TAB[page] || page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const speak = $('#speak');
+  P.wireNote();
   if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
 }
-function go(to) { flushJournal(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0); }
+function go(to) {
+  if (voice.busy() || P.isWorking()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, Hali is still writing that down.');
+  flushJournal(); P.flushNote(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0);
+}
+P.init({ go, render });
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-go],[data-act]');
@@ -449,16 +479,38 @@ document.addEventListener('submit', async (e) => {
 });
 view.addEventListener('input', (e) => {
   if (e.target.id === 'journal') { $('#saved').textContent = ''; editJournal({ journal: e.target.value }); }
+  P.noteInput(e.target);
   if (e.target.dataset.grateful) editJournal({ gratitude: [...view.querySelectorAll('[data-grateful]')].map((i) => i.value.trim()) });
 });
 view.addEventListener('change', (e) => { if (e.target.id === 'starter' && e.target.files[0]) loadStarter(e.target.files[0]); });
 view.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 200));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flushJournal(); hiddenAt = Date.now(); } else if (hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
+  if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && !P.isWorking() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
 });
 $('#tell').addEventListener('click', assistant);
 
-db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; render(true); } else render(); }, (err) => {
+// A tap on a reminder opens Hali with a link such as #done=habit=day or #plan.
+let link = location.hash;
+let checkedDevice = false;
+function follow() {
+  if (!state.loaded || voice.busy()) return;
+  if (!checkedDevice) { checkedDevice = true; push.refresh(); }
+  // Things saved for later in the first version are tasks now.
+  if (state.later.length) { db.saveMany(state.later.map((l) => ({ name: 'tasks', id: l.id, data: { text: l.text, due: '', time: '', open: true, done: '' } }))); state.later.splice(0).forEach((l) => db.remove('later', l.id)); }
+  if (!link) return;
+  const [what, id, day] = link.slice(1).split('=');
+  link = '';
+  history.replaceState(null, '', location.pathname + location.search);
+  if (what in pages && what !== 'note') go(what);
+  const habit = L.isDay(day) && state.habits.find((x) => x.id === id);
+  if (!habit) return;
+  go('today');
+  if (what === 'done' && !habitOn(habit, state.habitlog, day).done) P.tick(id, day);
+  if (what === 'skip') P.skipSheet(id, day);
+}
+navigator.serviceWorker?.addEventListener('message', (e) => { link = e.data?.link || ''; follow(); });
+
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
   console.error(err);
   if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
 });

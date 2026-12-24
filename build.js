@@ -10,9 +10,11 @@ const out = testing ? 'test-build' : 'docs';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 
+const webpush = await build({ entryPoints: ['src/webpush.js'], bundle: true, minify: true, format: 'iife', globalName: 'HaliPush', target: 'es2020', charset: 'ascii', legalComments: 'none', write: false });
+const shared = (file) => () => readFileSync(file, 'utf8').replace(/^export /gm, '');
 const helper = readFileSync('src/helper.gs', 'utf8')
   .replace('__API_KEY__', firebaseConfig.apiKey).replace('__PROJECT__', firebaseConfig.projectId)
-  .replace('__ALERTS__', () => readFileSync('src/alerts.js', 'utf8').replace(/^export /gm, ''));
+  .replace('__ALERTS__', shared('src/alerts.js')).replace('__REMINDERS__', shared('src/reminders.js')).replace('__WEBPUSH__', () => webpush.outputFiles[0].text);
 
 await build({
   entryPoints: ['src/app.js'], bundle: true, minify: !testing, format: 'esm', target: 'es2022', outdir: out, legalComments: 'none',

@@ -1,3 +1,7 @@
+import crypto from 'node:crypto';
+import * as ece from 'http_ece';
+import * as R from '../src/reminders.js';
+import { seal } from '../src/webpush.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAlert } from '../src/alerts.js';
@@ -87,4 +91,72 @@ test('assistant output is cleaned', () => {
   assert.deepEqual(items, [{ type: 'spend', amount: 5000, date: '2026-12-24', who: 'fuel', cat: 'Transport' },
     { type: 'checkin', date: '2026-12-24', score: null, rest: null, stress: 5, energy: null, moods: ['Sad'] }, { type: 'journal', date: '2026-12-24', text: 'hi' }]);
   assert.deepEqual(L.cleanItems(null, []), []);
+});
+
+const daily = { id: 'a', name: 'Pray', ask: 'Did you pray?', every: 'day', goal: 1, pause: true, start: '2026-12-01' };
+const weekly = { id: 'w', name: 'Write', every: 'week', goal: 3, start: '2026-12-01' };
+const water = { id: 'g', name: 'Water', every: 'day', goal: 8, start: '2026-12-01' };
+const did = { n: 1 }, paused = { n: 0, skip: 'Period' };
+test('streaks skip paused days and stop at missed ones', () => {
+  const logs = { '2026-12-24': {}, '2026-12-23': { a: did }, '2026-12-22': { a: paused }, '2026-12-21': { a: paused }, '2026-12-20': { a: did }, '2026-12-19': { a: { skip: 'Forgot' } }, '2026-12-18': { a: did } };
+  assert.equal(L.streak(daily, logs, '2026-12-24'), 2);
+  assert.equal(L.streak(daily, { ...logs, '2026-12-24': { a: did } }, '2026-12-24'), 3);
+  assert.equal(L.streak(daily, { ...logs, '2026-12-24': { a: { skip: 'Forgot' } } }, '2026-12-24'), 0);
+  assert.equal(L.streak({ ...daily, pause: false }, logs, '2026-12-24'), 1);
+  const m = L.habitMonth(daily, logs, '2026-12', '2026-12-24');
+  assert.deepEqual([m.done, m.days, m.reasons], [3, 21, { Period: 2, Forgot: 1 }]);
+});
+test('weekly habits count Monday to Sunday', () => {
+  const logs = { '2026-12-21': { w: did }, '2026-12-23': { w: did }, '2026-12-27': { w: did }, '2026-12-14': { w: did }, '2026-12-20': { w: did } };
+  assert.deepEqual(['count', 'done'].map((k) => R.habitOn(weekly, logs, '2026-12-24')[k]), [3, true]);
+  assert.equal(L.streak(weekly, logs, '2026-12-24'), 1);
+});
+const ask = (extra) => R.nudge({ habits: [daily], logs: {}, tasks: [], day: '2026-12-24', minutes: 8 * 60, first: '06:00', last: '', checkedIn: false, ...extra });
+test('reminders come every 4 hours until done, and never from 11 pm', () => {
+  assert.deepEqual(R.slotsFrom('06:00').map((m) => m / 60), [6, 10, 14, 18, 22]);
+  assert.deepEqual(R.slotsFrom('07:00').map((m) => m / 60), [7, 11, 15, 19]);
+  const first = ask({}).message;
+  assert.deepEqual([first.title, first.habit, first.day], ['Did you pray?', 'a', '2026-12-24']);
+  assert.equal(ask({ last: '2026-12-24 360' }), null);
+  assert.ok(ask({ last: '2026-12-24 360', minutes: 600 }).message);
+  assert.equal(ask({ minutes: 23 * 60 }), null); assert.equal(ask({ minutes: 23 * 60 + 59 }), null); assert.equal(ask({ minutes: 5 * 60 }), null);
+  assert.equal(ask({ logs: { '2026-12-24': { a: did } } }).message, null);
+  assert.equal(ask({ logs: { '2026-12-24': { a: paused } } }).message, null);
+  assert.equal(ask({ logs: { '2026-12-24': { a: { skip: 'Forgot' } } } }).message, null);
+  assert.equal(new Set([6, 10, 14, 18, 22].map((x) => ask({ minutes: x * 60 }).message.body)).size, 5);
+});
+test('water follows the time of day and weekly habits wait for the end of the week', () => {
+  const w = (minutes, n) => ask({ habits: [water], logs: { '2026-12-24': { g: { n } } }, minutes, checkedIn: true }).message;
+  assert.equal(w(360, 0), null); assert.ok(w(600, 1)); assert.equal(w(600, 2), null); assert.ok(w(22 * 60, 6));
+  const q = (day, goal, logs = {}) => Boolean(ask({ habits: [{ ...weekly, goal }], day, logs }).message);
+  assert.deepEqual([q('2026-12-21', 1), q('2026-12-25', 1), q('2026-12-26', 1), q('2026-12-27', 1)], [false, false, true, true]);
+  assert.deepEqual([q('2026-12-23', 3), q('2026-12-24', 3), q('2026-12-24', 3, { '2026-12-24': { w: did } })], [false, true, false]);
+});
+test('tasks and the night check-in join the reminder', () => {
+  const tasks = [{ text: 'Call Mum', due: '2026-12-23' }, { text: 'Send invoice', due: '2026-12-24', time: '15:00' }, { text: 'Later', due: '2026-12-25' }, { text: 'Someday', due: '' }];
+  assert.match(ask({ tasks }).message.body, /Also open: Call Mum\.$/);
+  assert.match(ask({ tasks, minutes: 18 * 60 }).message.body, /Call Mum and Send invoice\.$/);
+  assert.equal(ask({ habits: [], tasks }).message.title, 'Call Mum');
+  assert.equal(ask({ habits: [], minutes: 22 * 60 }).message.go, 'mind');
+  assert.equal(ask({ habits: [], minutes: 22 * 60, checkedIn: true }).message, null);
+  assert.deepEqual(R.timedTasks([{ id: '1', ...tasks[1] }], '2026-12-24', 895, 900).map((m) => m.title), ['Send invoice']);
+  assert.equal(R.timedTasks([{ id: '1', ...tasks[1] }], '2026-12-24', 900, 905).length, 0);
+});
+test('spoken tasks, habits and lists are cleaned', () => {
+  const items = L.cleanItems({ items: [{ type: 'task', text: 'Call Mum', due: '2026-12-25', time: '16:00' }, { type: 'task', text: 'x', due: 'soon', time: '25:00' }, { type: 'habit', habit: 'pray', done: false, reason: 'forgot' }, { type: 'habit', habit: 'Fly' },
+    { type: 'list', title: 'Market', items: ['Rice', '', 4] }, { type: 'list', items: [] }] }, [], '2026-12-24', [daily]);
+  assert.deepEqual(items, [{ type: 'task', text: 'Call Mum', due: '2026-12-25', time: '16:00' }, { type: 'task', text: 'x', due: '', time: '' }, { type: 'habit', date: '2026-12-24', id: 'a', name: 'Pray', done: false, reason: 'Forgot' }, { type: 'list', title: 'Market', items: ['Rice', '4'] }]);
+  assert.deepEqual(L.cleanMeeting({ summary: ' ok ', points: 'no', actions: [{ text: 'Send deck', due: '2026-12-30' }, {}] }, '2026-12-24'), { summary: 'ok', points: [], actions: [{ text: 'Send deck', due: '2026-12-30', time: '' }] });
+});
+test('a sealed reminder opens only with the phone\u2019s own key', () => {
+  const phone = crypto.createECDH('prime256v1'); phone.generateKeys();
+  const mine = crypto.createECDH('prime256v1'); mine.generateKeys();
+  const auth = crypto.randomBytes(16).toString('base64url');
+  const out = seal({ endpoint: 'https://push.example/a/b', p256dh: phone.getPublicKey('base64url'), auth }, { pub: mine.getPublicKey('base64url'), priv: mine.getPrivateKey('base64url') }, '\u20A65k \u2019', new Uint8Array(crypto.randomBytes(64)), Date.now(), 'https://hali.example/');
+  assert.equal(ece.decrypt(Buffer.from(out.body), { version: 'aes128gcm', privateKey: phone, authSecret: auth }).toString(), '\u20A65k \u2019');
+  const [head, claims, sig] = /t=([^,]+)/.exec(out.headers.Authorization)[1].split('.');
+  const pub = mine.getPublicKey();
+  const key = crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') } });
+  assert.ok(crypto.verify('sha256', Buffer.from(`${head}.${claims}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, 'https://push.example');
 });

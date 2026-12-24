@@ -12,6 +12,7 @@ const PATHS = {
   mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4', mind: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', stop: 'M7 7h10v10H7z',
+  check: 'M5 12.500l4.500 4.500L19 7.500', list: 'M4 6l1.500 1.500L8 5M11 6.500h9M4 12l1.500 1.500L8 11M11 12.500h9M4 18l1.500 1.500L8 17M11 18.500h9', moon: 'M19 14.500A7.500 7.500 0 0 1 9.500 5 7.500 7.500 0 1 0 19 14.500z', book: 'M12 6.500C10 5 7 5 4 5.500v13c3-.500 6-.500 8 1 2-1.500 5-1.500 8-1v-13c-3-.500-6-.500-8 1zM12 6.500v13', drop: 'M12 3.500c3.500 4 6 7 6 10a6 6 0 0 1-12 0c0-3 2.500-6 6-10z', pen: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3', walk: 'M13 4.500h.01M9 21l3-6-2.500-3 1-4.500 3 2 3 1M12 15l3 2 1 4M10.500 7.500L7.500 9v3', star: 'M12 4l2.300 5 5.500.600-4.100 3.700 1.200 5.400L12 16l-4.900 2.700 1.200-5.400L4.200 9.600 9.700 9z', people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.500 19a5.500 5.500 0 0 1 11 0M16 5.500a3 3 0 0 1 0 5M17 14a5.500 5.500 0 0 1 3.500 5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4',
   cart: 'M4 5h2l2 10h9l2-7H7M9 19h.01M16 19h.01', play: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.500v7l5.500-3.500z', wifi: 'M4 10a12 12 0 0 1 16 0M7 13.500a7.500 7.500 0 0 1 10 0M12 17.500h.01',
   car: 'M5 16v-4l2-5h10l2 5v4zM5 12h14M8 16v2M16 16v2', cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 5h-2', gift: 'M4 9h16v4H4zM6 13v7h12v-7M12 9v11M12 9c-5 0-5-5-2-5 2 0 2 5 2 5s0-5 2-5c3 0 3 5-2 5',
   heart: 'M12 20C5 15 3 12 3 9a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3-2 6-9 11z', bag: 'M4 8h16v11H4zM9 8V5h6v3', coin: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v8M9 12h6',
@@ -40,6 +41,7 @@ export function sheet(title, body, onSubmit, onOpen) {
   const close = () => dialog.close();
   dialog.addEventListener('close', () => dialog.remove());
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) close(); });
+  dialog.addEventListener('input', () => { $('.error', dialog).textContent = ''; });
   $('form', dialog).addEventListener('submit', async (e) => {
     e.preventDefault();
     const error = $('.error', dialog);
