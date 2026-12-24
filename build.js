@@ -1,0 +1,28 @@
+// Builds the app into docs/, which GitHub Pages serves. `node build.js test` builds a
+// copy into test-build/ that talks to the local Firebase emulators instead.
+import { build } from 'esbuild';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { firebaseConfig } from './src/firebase-config.js';
+
+const testing = process.argv[2] === 'test';
+const out = testing ? 'test-build' : 'docs';
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out);
+
+const helper = readFileSync('src/helper.gs', 'utf8')
+  .replace('__API_KEY__', firebaseConfig.apiKey).replace('__PROJECT__', firebaseConfig.projectId)
+  .replace('__ALERTS__', () => readFileSync('src/alerts.js', 'utf8').replace(/^export /gm, ''));
+
+await build({
+  entryPoints: ['src/app.js'], bundle: true, minify: !testing, format: 'esm', target: 'es2022', outdir: out, legalComments: 'none',
+  loader: { '.woff2': 'file', '.woff': 'empty' }, assetNames: '[name]', define: { __EMULATOR__: String(testing) },
+  plugins: [{ name: 'helper', setup: (b) => b.onLoad({ filter: /helper\.gs$/ }, () => ({ contents: helper, loader: 'text' })) }],
+});
+cpSync('public', out, { recursive: true });
+const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.groq.com; object-src 'none'; base-uri 'none'; form-action 'none'">`;
+writeFileSync(`${out}/index.html`, readFileSync('src/index.html', 'utf8').replace('__CSP__', testing ? '' : csp));
+const files = readdirSync(out).filter((f) => !f.startsWith('.'));
+const hash = createHash('sha256');
+files.forEach((f) => hash.update(readFileSync(`${out}/${f}`)));
+writeFileSync(`${out}/sw.js`, readFileSync('src/sw.js', 'utf8').replace('__VERSION__', hash.digest('hex').slice(0, 10)).replace('__FILES__', JSON.stringify(['./', ...files])));

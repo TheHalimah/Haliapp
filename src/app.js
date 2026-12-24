@@ -1,0 +1,455 @@
+import './style.css';
+import * as db from './store.js';
+import { state } from './store.js';
+import { h, $, icon, flower, toast, sheet, field, select, scale, chips, need } from './ui.js';
+import * as L from './logic.js';
+import { naira } from './logic.js';
+import * as voice from './voice.js';
+import { makePin, checkPin } from './pin.js';
+import helperSource from './helper.gs';
+
+const view = $('#view');
+let page = 'today';
+let month = L.monthKey();
+let week = L.dayKey();
+let mindDay = L.dayKey();
+let promptShift = 0;
+let unlocked = false;
+let hiddenAt = 0;
+let pending = false;
+
+const today = () => L.dayKey();
+const nice = (key, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => L.fromKey(key).toLocaleDateString('en-GB', opts);
+const monthName = (m) => nice(m, { month: 'long', year: 'numeric' });
+const txs = () => L.classify(state.tx, state.rules, state.settings.ownNames);
+const budgetItems = (m = L.monthKey()) => state.budgets[m]?.items || [];
+const spendCats = () => [...new Set([...budgetItems(), ...budgetItems(month)].map((b) => b.cat).concat(L.SPEND_CATEGORIES))];
+const catsFor = (dir) => [...(dir === 'in' ? L.INCOME_CATEGORIES : spendCats()), L.TRANSFER];
+const savedIn = (m) => state.savings.filter((s) => s.date.startsWith(m)).reduce((o, s) => ({ ...o, [s.goal]: (o[s.goal] || 0) + s.amount }), {});
+const monthTotals = (m) => L.totals(txs(), `${m}-01`, `${m}-31`);
+const mindLocked = () => Boolean(state.settings.pin) && !unlocked;
+const fail = (message) => toast(message);
+const round = (n) => naira(Math.round(n));
+
+// ---------- Today ----------
+function todayView() {
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const m = L.monthKey();
+  const t = monthTotals(m);
+  const budget = L.budgetStatus(budgetItems(m), t.byCategory);
+  const left = budget.reduce((s, b) => s + b.left, 0);
+  const spentToday = L.totals(txs(), today(), today()).spent;
+  const open = txs().filter((x) => !x.category);
+  const near = budget.filter((b) => b.state !== 'ok');
+  const day = state.days[today()] || {};
+  const subs = state.subs.map((s) => ({ ...s, due: L.nextDue(s.day) })).filter((s) => s.due <= L.addDays(today(), 5));
+  const first = !state.tx.length && !budget.length;
+  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></header>
+  <section class="hero">${flower('a')}${flower('b')}
+    <p>${budget.length ? (left < 0 ? 'Over your budget this month' : 'Left in your budget this month') : 'Spent this month'}</p>
+    <strong class="big">${naira(budget.length ? Math.abs(left) : t.spent)}</strong>
+    <p>${naira(spentToday)} spent today</p></section>
+  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget and savings goals, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
+  ${open.length > 0 && h`<button class="card row" data-go="money"><span><b>${open.length} to sort</b><small>Tell Hali what ${open.length === 1 ? 'this was' : 'these were'} for</small></span>${icon('next')}</button>`}
+  ${near.map((b) => h`<button class="card row warn" data-go="money"><span><b>${b.cat} is ${b.state === 'over' ? 'over budget' : 'almost used up'}</b><small>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left of ${naira(b.limit)}`}</small></span>${icon('next')}</button>`)}
+  ${subs.map((s) => h`<div class="card row"><span><b>${s.name} renews ${s.due === today() ? 'today' : nice(s.due)}</b><small>${naira(s.amount)}</small></span></div>`)}
+  <section class="card"><h2>How are you today?</h2>
+    <p>${day.checkin ? 'You checked in today. Well done for showing up for yourself.' : 'One minute, just for you.'}</p>
+    <div class="actions"><button class="btn" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${day.checkin ? 'See today' : 'Check in'}</button><button class="btn quiet" data-go="mind">Open journal</button></div></section>
+  ${L.fromKey(today()).getDay() === 0 && h`<button class="card row butter" data-act="recapNow"><span><b>Your Sunday money recap is ready</b><small>See where this week\u2019s money went</small></span>${icon('next')}</button>`}
+  ${state.later.length > 0 && h`<section class="card"><h2>Saved for later</h2><p class="muted">Tasks, reminders and habits get their own pages in Phase 2. Until then, Hali keeps these here.</p><ul class="list">${state.later.map((l) => h`<li><span>${l.text}</span><button class="link" data-act="doneLater" data-id="${l.id}">Done</button></li>`)}</ul></section>`}`;
+}
+
+// ---------- Money ----------
+const meter = (b) => h`<div class="meter ${b.state}" role="img" aria-label="${Math.round(b.share * 100)}% used"><i style="width:${Math.min(100, b.share * 100)}%"></i></div>`;
+const txRow = (t) => h`<li><button class="tx" data-act="editTx" data-id="${t.id}"><span><b>${t.who || t.category}</b><small>${nice(t.date)}${t.bank ? ` · ${t.bank}` : ''} · ${t.category || 'Not sorted yet'}</small></span><em class="${t.category === L.TRANSFER ? '' : t.dir}">${t.dir === 'in' ? '+' : '-'}${naira(t.amount)}</em></button></li>`;
+
+function moneyView() {
+  const all = txs();
+  const t = monthTotals(month);
+  const budget = L.budgetStatus(budgetItems(month), t.byCategory);
+  const limit = budget.reduce((s, b) => s + b.limit, 0);
+  const planned = new Set(budget.map((b) => b.cat));
+  const unplanned = Object.entries(t.byCategory).filter(([c]) => !planned.has(c) && c !== 'Savings').sort((a, b) => b[1] - a[1]);
+  const open = all.filter((x) => !x.category);
+  const groups = [...new Map(open.map((x) => [L.partyKey(x), x])).values()];
+  const inMonth = all.filter((x) => x.date.startsWith(month));
+  const saved = savedIn(month);
+  const last = L.addMonths(month, -1);
+  return h`<header class="top"><h1>Money</h1><button class="btn small" data-act="addTx">${icon('plus')}Add</button></header>
+  <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}</b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
+  <section class="trio"><div><small>Money in</small><b>${round(t.income)}</b></div><div><small>Spent</small><b>${round(t.spent)}</b></div><div><small>Saved</small><b>${round(Object.values(saved).reduce((a, b) => a + b, 0))}</b></div></section>
+  ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and Hali remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
+    ${x.suggest && h`<p class="muted">The same amount moved in your other bank. Did you move it yourself?</p>`}<div class="actions">${x.suggest && h`<button class="btn small" data-act="sortTransfer" data-id="${x.id}">Yes, my own transfer</button>`}<button class="btn small ${x.suggest ? 'quiet' : ''}" data-act="sort" data-id="${x.id}">Choose</button></div></li>`; })}</ul>${groups.length > 6 && h`<p class="muted">${groups.length - 6} more after these.</p>`}</section>`}
+  <section class="card"><div class="between"><h2>Budget</h2><button class="link" data-act="editBudget">${budget.length ? 'Edit' : 'Set up'}</button></div>
+    ${budget.length ? h`<p class="muted">${naira(limit)} planned</p><ul class="list">${budget.map((b) => h`<li class="budget"><div class="between"><b>${b.cat}</b><span>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left`}</span></div>${meter(b)}<small>${naira(b.spent)} of ${naira(b.limit)}${b.state === 'near' ? ' · almost used up' : ''}${b.once ? ' · this month only' : ''}</small></li>`)}</ul>`
+    : h`<p>No budget for ${monthName(month)} yet.</p>${budgetItems(last).length > 0 && h`<button class="btn quiet" data-act="copyBudget">Copy from ${nice(last, { month: 'long' })}</button>`}`}
+    ${unplanned.length > 0 && h`<h3>Not in your budget</h3><ul class="list">${unplanned.map(([c, n]) => h`<li class="between"><span>${c}</span><b>${naira(n)}</b></li>`)}</ul>`}</section>
+  <section class="card"><div class="between"><h2>Savings</h2><button class="link" data-act="goal">Add goal</button></div>
+    ${state.goals.length ? h`<ul class="list">${state.goals.map((g) => { const total = state.savings.filter((s) => s.goal === g.id).reduce((a, s) => a + s.amount, 0); const now = saved[g.id] || 0; return h`<li class="budget"><button class="between plain" data-act="goal" data-id="${g.id}"><b>${g.name}</b><span>${naira(total)}${g.target ? ` of ${naira(g.target)}` : ''}</span></button>${g.monthly > 0 && h`${meter({ share: now / g.monthly, state: 'ok' })}<small>${naira(now)} of ${naira(g.monthly)} for ${nice(month, { month: 'long' })}</small>`}</li>`; })}</ul><button class="btn" data-act="saveMoney">I saved money</button>` : h`<p>Add your first goal, like a trip.</p>`}</section>
+  <section class="card"><div class="between"><h2>Subscriptions</h2><button class="link" data-act="sub">Add</button></div>
+    ${state.subs.length ? h`<ul class="list">${[...state.subs].sort((a, b) => L.nextDue(a.day).localeCompare(L.nextDue(b.day))).map((s) => h`<li><button class="between plain" data-act="sub" data-id="${s.id}"><span><b>${s.name}</b><small>Next: ${nice(L.nextDue(s.day))}</small></span><em>${naira(s.amount)}</em></button></li>`)}</ul><p class="muted">${naira(state.subs.reduce((a, s) => a + s.amount, 0))} a month in total</p>` : h`<p>List what you pay for each month, so nothing surprises you.</p>`}</section>
+  <button class="card row" data-act="recapNow"><span><b>Weekly recap</b><small>Where this week\u2019s money went</small></span>${icon('next')}</button>
+  <section class="card"><h2>Everything in ${nice(month, { month: 'long' })}</h2>${inMonth.length ? h`<ul class="list">${inMonth.map(txRow)}</ul>` : h`<p>Nothing recorded this month yet.</p>`}</section>`;
+}
+
+function recapView() {
+  const { from, to } = L.weekRange(week);
+  const now = L.totals(txs(), from, to);
+  const before = L.totals(txs(), L.addDays(from, -7), L.addDays(to, -7));
+  const cats = Object.entries(now.byCategory).filter(([c]) => c !== 'Savings').sort((a, b) => b[1] - a[1]);
+  const saved = state.savings.filter((s) => s.date >= from && s.date <= to).reduce((a, s) => a + s.amount, 0);
+  const diff = now.spent - before.spent;
+  const biggest = txs().filter((t) => t.dir === 'out' && t.date >= from && t.date <= to && t.category !== L.TRANSFER && t.category !== 'Savings').sort((a, b) => b.amount - a.amount)[0];
+  return h`<header class="top"><button class="round" data-go="money" aria-label="Back to money">${icon('back')}</button><h1>Weekly recap</h1></header>
+  <nav class="step"><button class="round" data-act="week" data-by="-7" aria-label="Week before">${icon('back')}</button><b>${nice(from, { day: 'numeric', month: 'short' })} to ${nice(to, { day: 'numeric', month: 'short' })}</b><button class="round" data-act="week" data-by="7" aria-label="Next week">${icon('next')}</button></nav>
+  <section class="hero">${flower('a')}${flower('b')}<p>You spent</p><strong class="big">${naira(now.spent)}</strong><p>${!before.spent ? 'Nothing recorded the week before' : diff === 0 ? 'The same as the week before' : `${naira(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the week before`}</p></section>
+  <section class="trio two"><div><small>Money in</small><b>${naira(now.income)}</b></div><div><small>Saved</small><b>${naira(saved)}</b></div></section>
+  <section class="card"><h2>Where it went</h2>${cats.length ? h`<ul class="list">${cats.map(([c, n]) => h`<li class="between"><span>${c}</span><b>${naira(n)}</b></li>`)}</ul>` : h`<p>No spending recorded this week.</p>`}${biggest && h`<p class="muted">Biggest single one: ${biggest.who || biggest.category}, ${naira(biggest.amount)}.</p>`}</section>`;
+}
+
+// ---------- Mind ----------
+const FACES = ['', 'Very hard', 'Hard', 'Okay', 'Good', 'Great'];
+function lockView() {
+  return h`<section class="lock">${icon('lock')}<h1>Your journal is locked</h1><form data-form="unlock"><label class="field"><span>Enter your PIN</span><input name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required></label><p class="error" role="alert"></p><button class="btn">Unlock</button></form><button class="link" data-act="forgotPin">I forgot my PIN</button></section>`;
+}
+function mindView() {
+  if (mindLocked()) return lockView();
+  const d = state.days[mindDay] || {};
+  const c = d.checkin;
+  const isToday = mindDay === today();
+  const strip = Array.from({ length: 14 }, (_, i) => L.addDays(today(), i - 13));
+  const past = Object.keys(state.days).filter((k) => k !== mindDay && (state.days[k].journal || state.days[k].checkin)).sort().reverse().slice(0, 20);
+  const prompt = d.prompt || L.promptFor(mindDay, promptShift);
+  return h`<header class="top"><h1>Mind</h1><button class="btn small quiet" data-act="hardDay">I\u2019m having a hard day</button></header>
+  <nav class="step"><button class="round" data-act="day" data-by="-1" aria-label="Day before">${icon('back')}</button><b>${isToday ? 'Today' : nice(mindDay)}</b><button class="round" data-act="day" data-by="1" aria-label="Next day" ${isToday ? h`disabled` : ''}>${icon('next')}</button></nav>
+  ${L.needsSupport(state.days) && h`<section class="card butter"><h2>It has been a heavy few days</h2><p>You don\u2019t have to carry it alone. Talking to someone you trust, or a professional, can help.</p><button class="btn" data-act="hardDay">See who I can talk to</button></section>`}
+  <section class="card"><div class="between"><h2>Check-in</h2>${c && h`<button class="link" data-act="checkin">Change</button>`}</div>
+    ${c ? h`<p><b>${FACES[c.score] || 'Checked in'}</b>${c.moods?.length ? `. You felt ${c.moods.join(', ').toLowerCase()}.` : ''}</p><p class="muted">${['rest', 'stress', 'energy'].filter((k) => c[k]).map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${c[k]}/5`).join(' · ')}</p>${c.causes?.length > 0 && h`<p class="muted">Because of: ${c.causes.join(', ').toLowerCase()}</p>`}` : h`<p>How are you, really?</p><button class="btn" data-act="checkin">Check in</button>`}
+    <div class="strip" aria-label="Your last 14 days">${strip.map((k) => { const s = state.days[k]?.checkin?.score; return h`<button class="s${s || 0}" data-act="pickDay" data-day="${k}" aria-label="${nice(k)}: ${FACES[s] || 'no check-in'}">${L.fromKey(k).getDate()}</button>`; })}</div><p class="key"><span>Hard day</span><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i><span>Great day</span></p></section>
+  <section class="card"><h2>Journal</h2><div class="prompt"><p>${prompt}</p>${!d.prompt && h`<button class="link" data-act="newPrompt">Another one</button>`}</div>
+    <textarea id="journal" rows="7" aria-label="Your journal" placeholder="Speak or write. Nobody is marking this.">${d.journal || ''}</textarea>
+    <div class="actions"><button class="btn quiet mic" id="speak">${icon('mic')}<span>Speak</span></button><small id="saved" class="muted" role="status"></small></div></section>
+  <section class="card"><h2>Three good things</h2>${[0, 1, 2].map((i) => h`<input class="line" data-grateful="${i}" aria-label="Good thing ${i + 1}" placeholder="${['Something small', 'Someone', 'Something about you'][i]}" value="${d.gratitude?.[i] || ''}">`)}</section>
+  ${past.length > 0 && h`<section class="card"><h2>Looking back</h2><ul class="list">${past.map((k) => h`<li><button class="tx" data-act="pickDay" data-day="${k}"><span><b>${nice(k)}</b><small>${(state.days[k].journal || FACES[state.days[k].checkin?.score] || '').slice(0, 70)}</small></span>${icon('next')}</button></li>`)}</ul></section>`}`;
+}
+
+let journalTimer;
+let journalDraft = null;
+function flushJournal() {
+  clearTimeout(journalTimer);
+  if (!journalDraft || !state.user) return;
+  const { day, data } = journalDraft;
+  journalDraft = null;
+  db.save('days', day, data);
+  const note = $('#saved');
+  if (note) note.textContent = 'Saved';
+  if (L.soundsUnsafe(data.journal)) hardDay(true);
+}
+function editJournal(data) {
+  if (journalDraft && journalDraft.day !== mindDay) flushJournal();
+  journalDraft = { day: mindDay, data: { ...journalDraft?.data, prompt: state.days[mindDay]?.prompt || L.promptFor(mindDay, promptShift), ...data } };
+  clearTimeout(journalTimer);
+  journalTimer = setTimeout(flushJournal, 800);
+}
+
+function checkinSheet() {
+  const day = mindLocked() || page !== 'mind' ? today() : mindDay;
+  const c = state.days[day]?.checkin || {};
+  sheet('How are you, really?', h`${scale('score', 'How was today overall?', 'Very hard', 'Great', c.score)}
+    <fieldset><legend>What are you feeling?</legend>${chips('moods', L.MOODS, c.moods)}</fieldset>
+    ${scale('rest', 'Did you get enough rest?', 'Not at all', 'Plenty', c.rest)}${scale('stress', 'How stressed are you?', 'Relaxed', 'Very', c.stress)}${scale('energy', 'How is your energy?', 'Empty', 'Full', c.energy)}
+    <fieldset><legend>What played a part?</legend>${chips('causes', ['Work', 'Money', 'Family', 'Friends', 'Relationship', 'Health', 'Period', 'Sleep', 'Faith', 'Social media', 'Nothing special'], c.causes)}</fieldset><button class="btn wide">Save check-in</button>`,
+  (f) => {
+    need(f.get('score'), 'Please choose how today was overall.');
+    const num = (k) => Number(f.get(k)) || null;
+    db.save('days', day, { checkin: { score: num('score'), rest: num('rest'), stress: num('stress'), energy: num('energy'), moods: f.getAll('moods'), causes: f.getAll('causes') } });
+    toast(num('score') <= 2 ? 'Saved. Thank you for being honest. Be gentle with yourself tonight.' : 'Saved. Well done for checking in.');
+  });
+}
+
+// Numbers checked against mytherapist.ng/helplines, which verified them on 29 September 2026.
+const HELP = [['Lagos Lifeline', '07000006463', 'Free, 24 hours'], ['SURPIN', '08000787746', 'Free, 24 hours'], ['Emergency', '112', 'If you are in danger now']];
+function hardDay(urgent = false) {
+  if ($('dialog.help')) return;
+  const people = state.settings.people || [];
+  const call = (name, phone, note) => h`<li><a class="call" href="tel:${phone.replace(/[^\d+]/g, '')}"><span><b>${name}</b><small>${note || phone}</small></span><em>Call</em></a></li>`;
+  sheet(urgent ? 'You matter. Please talk to someone now' : 'I\u2019m glad you\u2019re here', h`<p>${urgent ? 'What you wrote sounds really painful. You don\u2019t have to face it alone. Please call one of these people now. If you might hurt yourself, call 112 or go to the nearest hospital.' : 'Hard days pass. Start with one small thing.'}</p>
+    ${!urgent && h`<div class="breath"><i></i><p>Breathe in as it grows, and out as it shrinks. Do this five times.</p></div><details><summary>Come back to the room</summary><p>Name 5 things you can see, 4 you can touch, 3 you can hear, 2 you can smell and 1 you can taste.</p></details><details><summary>Be kind to your body</summary><p>Drink a glass of water, wash your face, and step outside for two minutes.</p></details>`}
+    <h3>Talk to someone</h3><ul class="list">${people.map((p) => call(p.name, p.phone))}${HELP.map((x) => call(...x))}</ul><button type="button" class="link" data-people>Add someone I trust</button>
+    <p class="muted">Hali supports you, but it does not replace a doctor or therapist.</p>`, null, (d, close) => {
+    d.classList.add('help');
+    $('[data-people]', d).onclick = () => { close(); peopleSheet(); };
+  });
+}
+const peopleSheet = () => sheet('Someone I trust', h`${field('Name', 'name', '', 'required')}${field('Phone number', 'phone', '', 'type="tel" required')}<button class="btn wide">Save</button>`, (f) => {
+  need(f.get('phone').replace(/\D/g, '').length >= 3, 'Please check the phone number.');
+  db.save('settings', 'main', { people: db.append({ name: f.get('name').trim(), phone: f.get('phone').trim() }) });
+  toast('Saved to your hard day page.');
+});
+
+// ---------- Money sheets ----------
+function txSheet(id) {
+  const t = txs().find((x) => x.id === id) || { dir: 'out', date: today() };
+  sheet(id ? 'Change this' : 'Add money', h`<fieldset class="switch">${chips('dir', ['Money out', 'Money in'], [t.dir === 'in' ? 'Money in' : 'Money out'], 'radio')}</fieldset>
+    ${field('Amount in naira', 'amount', t.amount || '', 'inputmode="decimal" placeholder="5k or 5,000" required')}${field('Who or what for', 'who', t.who || '', 'maxlength="80"')}
+    <div data-cats>${select('Category', 'cat', catsFor(t.dir), t.category || t.suggest || 'Other')}</div>${field('Date', 'date', t.date, 'type="date" required')}
+    ${id && t.desc ? h`<p class="muted">From your bank: ${t.desc}</p>` : ''}<button class="btn wide">Save</button>${id && h`<button class="link danger" value="delete" formnovalidate>${icon('trash')}Delete</button>`}`,
+  (f, button) => {
+    if (button?.value === 'delete') { db.remove('tx', id); toast('Deleted.'); return true; }
+    const amount = L.parseAmount(f.get('amount'));
+    need(amount, 'Please type an amount, like 5,000 or 5k.');
+    const dir = f.get('dir') === 'Money in' ? 'in' : 'out';
+    const data = { dir, amount, who: f.get('who').trim() || f.get('cat'), cat: f.get('cat'), date: f.get('date') };
+    if (id) db.save('tx', id, data); else db.add('tx', { ...data, time: '', source: 'typed' });
+    month = data.date.slice(0, 7);
+    toast('Saved.');
+  }, (d) => d.addEventListener('change', (e) => {
+    if (e.target.name === 'dir') $('[data-cats]', d).innerHTML = select('Category', 'cat', catsFor(e.target.value === 'Money in' ? 'in' : 'out'), '').toString();
+  }));
+}
+function sortAs(t, cat, remember) {
+  const same = remember ? txs().filter((x) => !x.category && L.partyKey(x) === L.partyKey(t)) : [t];
+  db.saveMany([...same.map((x) => ({ name: 'tx', id: x.id, data: { cat } })), ...(remember ? [{ name: 'rules', id: L.partyKey(t), data: { cat } }] : [])]);
+  toast(same.length > 1 ? `Sorted ${same.length} as ${cat}.` : `Sorted as ${cat}.`);
+}
+function sortSheet(id) {
+  const t = txs().find((x) => x.id === id);
+  sheet(`${naira(t.amount)}, ${t.who}`, h`${chips('cat', catsFor(t.dir), [], 'radio')}<label class="check"><input type="checkbox" name="remember" checked>Remember this for ${t.who}</label><button class="btn wide">Save</button>`, (f) => {
+    need(f.get('cat'), 'Please choose one.');
+    sortAs(t, f.get('cat'), Boolean(f.get('remember')));
+  });
+}
+function budgetSheet() {
+  const line = (b = {}) => h`<div class="pair"><input name="cat" list="cats" aria-label="Category" placeholder="Category" value="${b.cat || ''}"><input name="limit" aria-label="Amount" inputmode="decimal" placeholder="Amount" value="${b.limit || ''}"><label class="check"><input type="checkbox" name="once" ${b.once ? h`checked` : ''}>Only this month</label></div>`;
+  const items = budgetItems(month);
+  sheet(`Budget for ${monthName(month)}`, h`<datalist id="cats">${L.SPEND_CATEGORIES.map((c) => h`<option value="${c}"></option>`)}</datalist><div data-lines>${(items.length ? items : [{ cat: 'Groceries' }, { cat: 'Subscriptions' }, {}]).map(line)}</div><button type="button" class="link" data-more>${icon('plus')}Add a line</button><button class="btn wide">Save budget</button>`, (f, b, d) => {
+    const rows = [...d.querySelectorAll('.pair')].map((p) => ({ cat: $('[name=cat]', p).value.trim(), limit: L.parseAmount($('[name=limit]', p).value), once: $('[name=once]', p).checked })).filter((r) => r.cat || r.limit);
+    need(rows.every((r) => r.cat && r.limit), 'Each line needs a category and an amount.');
+    need(new Set(rows.map((r) => r.cat.toLowerCase())).size === rows.length, 'A category is listed twice.');
+    db.replace('budgets', month, { items: rows });
+    toast('Budget saved.');
+  }, (d) => { $('[data-more]', d).onclick = () => $('[data-lines]', d).insertAdjacentHTML('beforeend', line().toString()); });
+}
+function goalSheet(id) {
+  const g = state.goals.find((x) => x.id === id) || {};
+  sheet(id ? g.name : 'New savings goal', h`${field('What are you saving for?', 'name', g.name || '', 'required maxlength="60"')}${field('How much each month?', 'monthly', g.monthly || '', 'inputmode="decimal" required')}${field('Total you want, if you know it', 'target', g.target || '', 'inputmode="decimal"')}<button class="btn wide">Save</button>${id && h`<button class="link danger" value="delete" formnovalidate>${icon('trash')}Delete goal</button>`}`, (f, b) => {
+    if (b?.value === 'delete') { state.savings.filter((s) => s.goal === id).forEach((s) => db.remove('savings', s.id)); db.remove('goals', id); return true; }
+    const data = { name: f.get('name').trim(), monthly: L.parseAmount(f.get('monthly')), target: L.parseAmount(f.get('target')) };
+    need(data.monthly, 'Please type a monthly amount.');
+    if (id) db.save('goals', id, data); else db.add('goals', { ...data, order: state.goals.length });
+  });
+}
+const recordSaving = (amount, date) => {
+  const parts = L.splitSaving(amount, state.goals, savedIn(date.slice(0, 7)));
+  db.saveMany(parts.map((p) => ({ name: 'savings', data: { ...p, date } })));
+  return parts.map((p) => `${naira(p.amount)} to ${state.goals.find((g) => g.id === p.goal).name}`).join(' and ');
+};
+const saveSheet = () => sheet('I saved money', h`${field('How much?', 'amount', '', 'inputmode="decimal" required')}${field('Date', 'date', today(), 'type="date" required')}<p class="muted">Hali fills your goals in order, starting with ${state.goals[0].name}.</p><button class="btn wide">Save</button>`, (f) => {
+  const amount = L.parseAmount(f.get('amount'));
+  need(amount, 'Please type an amount.');
+  toast(`Well done. ${recordSaving(amount, f.get('date'))}.`);
+});
+function subSheet(id) {
+  const s = state.subs.find((x) => x.id === id) || {};
+  sheet(id ? s.name : 'New subscription', h`${field('Name', 'name', s.name || '', 'required maxlength="60"')}${field('Amount each month', 'amount', s.amount || '', 'inputmode="decimal" required')}${field('Day of the month it renews', 'day', s.day || '', 'type="number" min="1" max="31" required')}<button class="btn wide">Save</button>${id && h`<button class="link danger" value="delete" formnovalidate>${icon('trash')}Delete</button>`}`, (f, b) => {
+    if (b?.value === 'delete') { db.remove('subs', id); return true; }
+    const data = { name: f.get('name').trim(), amount: L.parseAmount(f.get('amount')), day: Number(f.get('day')) };
+    need(data.amount, 'Please type an amount.');
+    if (id) db.save('subs', id, data); else db.add('subs', data);
+  });
+}
+
+// ---------- Assistant ----------
+const LABEL = { spend: 'Money out', income: 'Money in', saving: 'Savings', checkin: 'Check-in', journal: 'Journal', gratitude: 'Good thing', later: 'Saved for later' };
+function describe(i) {
+  if (i.type === 'spend' || i.type === 'income') return `${naira(i.amount)}, ${i.who} (${i.cat})${i.date === today() ? '' : `, ${nice(i.date)}`}`;
+  if (i.type === 'saving') return `${naira(i.amount)}${state.goals.length ? '' : '. Add a savings goal first'}`;
+  if (i.type === 'checkin') return [i.score && FACES[i.score], i.moods.join(', '), i.rest && `rest ${i.rest}/5`, i.stress && `stress ${i.stress}/5`, i.energy && `energy ${i.energy}/5`].filter(Boolean).join(' · ');
+  return i.text;
+}
+function saveItems(items) {
+  const dayData = {};
+  const day = (k) => (dayData[k] ||= {});
+  for (const i of items) {
+    const old = state.days[i.date] || {};
+    if (i.type === 'spend' || i.type === 'income') db.add('tx', { dir: i.type === 'spend' ? 'out' : 'in', amount: i.amount, date: i.date, who: i.who, cat: i.cat, time: '', source: 'voice' });
+    if (i.type === 'saving' && state.goals.length) recordSaving(i.amount, i.date);
+    if (i.type === 'later') db.add('later', { text: i.text });
+    if (i.type === 'journal') day(i.date).journal = [day(i.date).journal ?? old.journal, i.text].filter(Boolean).join('\n\n');
+    if (i.type === 'gratitude') day(i.date).gratitude = [...(day(i.date).gratitude ?? old.gratitude ?? []).filter(Boolean), i.text];
+    if (i.type === 'checkin') {
+      const c = Object.fromEntries(Object.entries(i).filter(([k, v]) => v && k !== 'type' && k !== 'date'));
+      day(i.date).checkin = { ...old.checkin, ...c, moods: [...new Set([...(old.checkin?.moods || []), ...i.moods])] };
+    }
+  }
+  Object.entries(dayData).forEach(([k, data]) => db.save('days', k, data));
+}
+function assistant() {
+  flushJournal();
+  sheet('Tell Hali', h`<div data-step><p>Say or type anything. For example: \u201cI spent 5k on fuel and today was stressful.\u201d</p>
+    <button type="button" class="talk" id="talk">${icon('mic')}<span>Tap and speak</span></button>
+    <textarea name="words" rows="3" aria-label="Or type it" placeholder="Or type it here"></textarea><button class="btn wide" value="sort">Sort it</button></div>`,
+  async (f, button, d) => {
+    if (d.items) {
+      const items = d.items.filter((_, n) => $(`[data-item="${n}"]`, d).checked);
+      need(items.length, 'Nothing is ticked.');
+      saveItems(items);
+      toast('Saved.');
+      return true;
+    }
+    const words = f.get('words').trim();
+    need(words, 'Say or type something first.');
+    need(!voice.recording(), 'Tap the microphone to stop first.');
+    const go = $('[value=sort]', d);
+    go.disabled = true;
+    go.textContent = 'Sorting it';
+    try {
+      if (L.soundsUnsafe(words)) hardDay(true);
+      const items = await voice.understand(words, spendCats());
+      need(items.length, 'I could not find anything to save in that. Try saying it another way.');
+      d.items = items;
+      $('[data-step]', d).innerHTML = h`<p>Here is what I understood. Untick anything that is wrong.</p><ul class="list">${items.map((i, n) => h`<li><label class="check item"><input type="checkbox" data-item="${n}" checked><span><small>${LABEL[i.type]}</small>${describe(i)}</span></label></li>`)}</ul><button class="btn wide">Save</button>`.toString();
+    } finally { go.disabled = false; go.textContent = 'Sort it'; }
+    return false;
+  }, (d) => {
+    const box = $('textarea', d);
+    voice.micButton($('#talk', d), (words) => { box.value = [box.value.trim(), words].filter(Boolean).join(' '); $('form', d).requestSubmit($('[value=sort]', d)); }, (m) => { $('.error', d).textContent = m; });
+    d.addEventListener('close', () => { if (voice.recording()) voice.stopRecording(); });
+  });
+}
+
+// ---------- Settings ----------
+function settingsView() {
+  const s = state.settings;
+  const last = state.helper?.last && new Date(state.helper.last);
+  return h`<header class="top"><h1>Settings</h1></header>
+  <section class="card"><h2>About you</h2><form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form></section>
+  <section class="card"><h2>Bank emails</h2><p>${last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not connected yet. The helper runs in your own Google account.'}</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p></section>
+  <section class="card"><h2>Voice key</h2><p>${s.groqKey ? 'Your Groq key is saved.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form></section>
+  <section class="card"><h2>Journal PIN</h2><p>${s.pin ? 'Your journal is locked with a PIN.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button></section>
+  <section class="card"><h2>People I trust</h2>${s.people?.length ? h`<ul class="list">${s.people.map((p, i) => h`<li class="between"><span><b>${p.name}</b><small>${p.phone}</small></span><button class="link" data-act="removePerson" data-i="${i}">Remove</button></li>`)}</ul>` : h`<p>They appear on your hard day page.</p>`}<button class="link" data-act="addPerson">Add someone</button></section>
+  <section class="card"><h2>Starter file</h2><p>Load the budget and savings goals Claude prepared for you.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label></section>
+  <section class="card"><p>Signed in as ${state.user.email}</p><button class="link" data-act="signOut">Sign out</button></section>`;
+}
+function pinSheet() {
+  need(!mindLocked(), 'Unlock your journal first, then change the PIN.');
+  sheet(state.settings.pin ? 'Change PIN' : 'Add a PIN', h`${field('New PIN, 4 to 8 numbers', 'a', '', 'type="password" inputmode="numeric" autocomplete="off" required')}${field('Type it again', 'b', '', 'type="password" inputmode="numeric" autocomplete="off" required')}<button class="btn wide">Save PIN</button>`, async (f) => {
+    need(/^\d{4,8}$/.test(f.get('a')), 'Use 4 to 8 numbers.');
+    need(f.get('a') === f.get('b'), 'The two PINs do not match.');
+    db.save('settings', 'main', { pin: await makePin(f.get('a')) });
+    unlocked = false;
+    toast('Your journal now has a PIN.');
+  });
+}
+async function loadStarter(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return fail('That is not a Hali starter file.'); }
+  if (data.hali !== 1) return fail('That is not a Hali starter file.');
+  const writes = [];
+  if (data.settings) writes.push({ name: 'settings', id: 'main', data: { ...data.settings, ...(state.settings.name ? { name: state.settings.name } : {}) } });
+  for (const [m, items] of Object.entries(data.budgets || {})) if (!budgetItems(m).length) writes.push({ name: 'budgets', id: m, data: { items } });
+  (data.goals || []).forEach((g, order) => { if (!state.goals.some((x) => x.name === g.name)) writes.push({ name: 'goals', data: { ...g, order: state.goals.length + order } }); });
+  db.saveMany(writes);
+  toast('Loaded. Have a look at your Money page.');
+}
+
+const actions = {
+  addTx: () => txSheet(), editTx: (e) => txSheet(e.id), sort: (e) => sortSheet(e.id), sortTransfer: (e) => {
+    const t = txs().find((x) => x.id === e.id);
+    const other = txs().find((x) => x.id !== t.id && x.suggest && x.dir !== t.dir && x.amount === t.amount && x.bank !== t.bank);
+    db.saveMany([t, other].filter(Boolean).map((x) => ({ name: 'tx', id: x.id, data: { cat: L.TRANSFER } })));
+    toast('Marked as your own transfer.');
+  },
+  month: (e) => { month = L.addMonths(month, Number(e.by)); render(true); }, week: (e) => { week = L.addDays(week, Number(e.by)); render(true); },
+  editBudget: budgetSheet, copyBudget: () => { db.replace('budgets', month, { items: budgetItems(L.addMonths(month, -1)).filter((b) => !b.once) }); toast('Copied, without the one-time items.'); },
+  goal: (e) => goalSheet(e.id), saveMoney: saveSheet, sub: (e) => subSheet(e.id), recapNow: () => { week = today(); go('recap'); },
+  checkin: checkinSheet, goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
+  pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
+  doneLater: (e) => db.remove('later', e.id), setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
+  removePerson: (e) => db.save('settings', 'main', { people: state.settings.people.filter((_, i) => i !== Number(e.i)) }),
+  forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to Hali. Your PIN will be removed and you can choose a new one in Settings.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
+    try { await db.confirmPassword(f.get('password')); } catch { throw new Error('That password is not right, or there is no internet.'); }
+    db.save('settings', 'main', { pin: null });
+  }),
+  copyHelper: async () => {
+    const key = db.auth.currentUser.refreshToken;
+    try { await navigator.clipboard.writeText(helperSource.replace('PASTE_KEY', key)); toast('Copied. Now paste it into Google Apps Script.'); } catch { fail('Your browser blocked copying. Please try in Chrome on your MacBook.'); }
+  },
+  signOut: () => { flushJournal(); db.leave(); },
+};
+const forms = {
+  name: (f) => { db.save('settings', 'main', { name: f.get('name').trim(), ownNames: f.get('own').split(',').map((x) => x.trim()).filter(Boolean) }); toast('Saved.'); },
+  key: (f, form) => { const key = f.get('key').trim(); need(/^gsk_\w{20,}$/.test(key), 'A Groq key starts with gsk_. Please copy it again.'); db.save('settings', 'main', { groqKey: key }); form.reset(); toast('Voice is on.'); },
+  unlock: async (f, form) => {
+    const tries = JSON.parse(localStorage.getItem('pin-tries') || '{"n":0,"until":0}');
+    need(Date.now() > tries.until, 'Too many tries. Please wait a few minutes.');
+    if (await checkPin(f.get('pin'), state.settings.pin)) { localStorage.removeItem('pin-tries'); unlocked = true; document.activeElement?.blur(); render(true); return; }
+    tries.n += 1;
+    if (tries.n % 5 === 0) tries.until = Date.now() + 5 * 60e3;
+    localStorage.setItem('pin-tries', JSON.stringify(tries));
+    form.reset();
+    throw new Error('That PIN is not right.');
+  },
+  sign: async (f, form, button) => {
+    const email = f.get('email').trim();
+    try {
+      if (button.value === 'reset') { need(email, 'Type your email first.'); await db.resetPassword(email); $('.error', form).textContent = 'Check your email for a link to choose a new password.'; return; }
+      need(f.get('password').length >= 8, 'Use a password with at least 8 characters.');
+      await (button.value === 'new' ? db.signUp : db.signIn)(email, f.get('password'));
+    } catch (err) {
+      const say = { 'auth/invalid-credential': 'That email or password is not right.', 'auth/email-already-in-use': 'You already have an account. Tap Sign in.', 'auth/invalid-email': 'Please check your email address.', 'auth/network-request-failed': 'No internet right now.', 'auth/too-many-requests': 'Too many tries. Please wait a few minutes.', 'auth/weak-password': 'Please choose a longer password.' };
+      throw err.code ? new Error(say[err.code] || 'That did not work. Please try again.') : err;
+    }
+  },
+};
+const signView = () => h`<section class="sign"><div class="mark">${flower('a')}<h1>Hali</h1>${flower('b')}</div><p>Your money, your mind and your days, in one private place.</p>
+  <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
+
+// ---------- Moving around ----------
+const pages = { today: todayView, money: moneyView, recap: recapView, mind: mindView, settings: settingsView };
+function render(force = false) {
+  // Don't redraw under someone who is typing or recording. It catches up afterwards.
+  const typing = view.contains(document.activeElement) && document.activeElement.matches('input:not([type=file]),textarea');
+  if (!force && (typing || voice.recording() || journalDraft)) { pending = true; return; }
+  pending = false;
+  const signedIn = Boolean(state.user);
+  document.body.classList.toggle('out', !signedIn);
+  view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening Hali</p>` : pages[page]()).toString();
+  document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (page === 'recap' ? 'money' : page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const speak = $('#speak');
+  if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
+}
+function go(to) { flushJournal(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0); }
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-go],[data-act]');
+  if (!el || el.closest('dialog')) return;
+  if (el.dataset.go) go(el.dataset.go); else actions[el.dataset.act](el.dataset);
+});
+document.addEventListener('submit', async (e) => {
+  const name = e.target.dataset.form;
+  if (!name) return;
+  e.preventDefault();
+  const error = $('.error', e.target);
+  if (error) error.textContent = '';
+  try { await forms[name](new FormData(e.target), e.target, e.submitter); } catch (err) { if (error) error.textContent = err.message; else fail(err.message); }
+});
+view.addEventListener('input', (e) => {
+  if (e.target.id === 'journal') { $('#saved').textContent = ''; editJournal({ journal: e.target.value }); }
+  if (e.target.dataset.grateful) editJournal({ gratitude: [...view.querySelectorAll('[data-grateful]')].map((i) => i.value.trim()) });
+});
+view.addEventListener('change', (e) => { if (e.target.id === 'starter' && e.target.files[0]) loadStarter(e.target.files[0]); });
+view.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 200));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { flushJournal(); hiddenAt = Date.now(); } else if (hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
+});
+$('#tell').addEventListener('click', assistant);
+
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; render(true); } else render(); }, (err) => {
+  console.error(err);
+  if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
+});
+render(true);
+if ('serviceWorker' in navigator && !__EMULATOR__) navigator.serviceWorker.register('sw.js');
