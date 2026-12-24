@@ -31,6 +31,16 @@ const mindLocked = () => Boolean(state.settings.pin) && !unlocked;
 const fail = (message) => toast(message);
 const round = (n) => naira(Math.round(n));
 
+// A picture for each budget line, chosen from the words in its name.
+const CAT_ICONS = [[/grocer|market/i, 'cart'], [/subscri/i, 'play'], [/internet|data|airtime/i, 'wifi'], [/transport|fuel|car\b/i, 'car'], [/bill|dues|rent|estate|light/i, 'home'],
+  [/eat|food|lunch/i, 'cup'], [/gift|wedding/i, 'gift'], [/health|care/i, 'heart'], [/work|bag/i, 'bag'], [/saving/i, 'coin']];
+const catIcon = (cat) => icon(CAT_ICONS.find(([words]) => words.test(cat))?.[1] || 'money');
+
+// The big circle. `share` is how much of the budget is used; nothing is drawn without a budget.
+const RING = 2 * Math.PI * 116;
+const ring = (share, state, top, amount, bottom) => h`<section class="ring ${state}"><svg viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="116"/>${share > 0 && h`<circle class="used" cx="130" cy="130" r="116" stroke-dasharray="${Math.min(1, share) * RING} ${RING}"/>`}</svg>
+  <div><span>${top}</span><strong style="font-size:${Math.min(44, Math.floor(330 / amount.length))}px">${amount}</strong><span>${bottom}</span></div></section>`;
+
 // ---------- Today ----------
 function todayView() {
   const hour = new Date().getHours();
@@ -39,25 +49,23 @@ function todayView() {
   const t = monthTotals(m);
   const budget = L.budgetStatus(budgetItems(m), t.byCategory);
   const left = budget.reduce((s, b) => s + b.left, 0);
+  const limit = budget.reduce((s, b) => s + b.limit, 0);
   const spentToday = L.totals(txs(), today(), today()).spent;
+  const latest = txs().slice(0, 3);
   const open = txs().filter((x) => !x.category);
   const near = budget.filter((b) => b.state !== 'ok');
   const day = state.days[today()] || {};
   const subs = state.subs.map((s) => ({ ...s, due: L.nextDue(s.day) })).filter((s) => s.due <= L.addDays(today(), 5));
   const first = !state.tx.length && !budget.length;
   return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></header>
-  <section class="hero">${flower('a')}${flower('b')}
-    <p>${budget.length ? (left < 0 ? 'Over your budget this month' : 'Left in your budget this month') : 'Spent this month'}</p>
-    <strong class="big">${naira(budget.length ? Math.abs(left) : t.spent)}</strong>
-    <p>${naira(spentToday)} spent today</p></section>
+  ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', budget.length ? (left < 0 ? 'Over budget by' : `Left in ${nice(today(), { month: 'long' })}`) : `Spent in ${nice(today(), { month: 'long' })}`, naira(budget.length ? Math.abs(left) : t.spent), budget.length ? `of ${naira(limit)}` : `${naira(spentToday)} today`)}
   ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget and savings goals, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
+  <section class="card row"><span><h2>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</h2><small>${day.checkin ? 'Well done for showing up' : 'One minute, just for you'}</small></span><button class="btn small ${day.checkin ? 'quiet' : ''}" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${day.checkin ? 'See it' : 'Check in'}</button></section>
   ${open.length > 0 && h`<button class="card row" data-go="money"><span><b>${open.length} to sort</b><small>Tell Hali what ${open.length === 1 ? 'this was' : 'these were'} for</small></span>${icon('next')}</button>`}
   ${near.map((b) => h`<button class="card row warn" data-go="money"><span><b>${b.cat} is ${b.state === 'over' ? 'over budget' : 'almost used up'}</b><small>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left of ${naira(b.limit)}`}</small></span>${icon('next')}</button>`)}
   ${subs.map((s) => h`<div class="card row"><span><b>${s.name} renews ${s.due === today() ? 'today' : nice(s.due)}</b><small>${naira(s.amount)}</small></span></div>`)}
-  <section class="card"><h2>How are you today?</h2>
-    <p>${day.checkin ? 'You checked in today. Well done for showing up for yourself.' : 'One minute, just for you.'}</p>
-    <div class="actions"><button class="btn" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${day.checkin ? 'See today' : 'Check in'}</button><button class="btn quiet" data-go="mind">Open journal</button></div></section>
   ${L.fromKey(today()).getDay() === 0 && h`<button class="card row butter" data-act="recapNow"><span><b>Your Sunday money recap is ready</b><small>See where this week\u2019s money went</small></span>${icon('next')}</button>`}
+  ${latest.length > 0 && h`<section class="plainlist"><div class="between"><h2>Latest</h2><small>${naira(spentToday)} spent today</small></div><ul class="list">${latest.map(txRow)}</ul></section>`}
   ${state.later.length > 0 && h`<section class="card"><h2>Saved for later</h2><p class="muted">Tasks, reminders and habits get their own pages in Phase 2. Until then, Hali keeps these here.</p><ul class="list">${state.later.map((l) => h`<li><span>${l.text}</span><button class="link" data-act="doneLater" data-id="${l.id}">Done</button></li>`)}</ul></section>`}`;
 }
 
@@ -77,17 +85,17 @@ function moneyView() {
   const inMonth = all.filter((x) => x.date.startsWith(month));
   const saved = savedIn(month);
   const last = L.addMonths(month, -1);
-  return h`<header class="top"><h1>Money</h1><button class="btn small" data-act="addTx">${icon('plus')}Add</button></header>
+  return h`<header class="top"><h1>Money</h1><button class="btn small quiet" data-act="addTx">${icon('plus')}Add</button></header>
   <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}</b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
   <section class="trio"><div><small>Money in</small><b>${round(t.income)}</b></div><div><small>Spent</small><b>${round(t.spent)}</b></div><div><small>Saved</small><b>${round(Object.values(saved).reduce((a, b) => a + b, 0))}</b></div></section>
   ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and Hali remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
     ${x.suggest && h`<p class="muted">The same amount moved in your other bank. Did you move it yourself?</p>`}<div class="actions">${x.suggest && h`<button class="btn small" data-act="sortTransfer" data-id="${x.id}">Yes, my own transfer</button>`}<button class="btn small ${x.suggest ? 'quiet' : ''}" data-act="sort" data-id="${x.id}">Choose</button></div></li>`; })}</ul>${groups.length > 6 && h`<p class="muted">${groups.length - 6} more after these.</p>`}</section>`}
   <section class="card"><div class="between"><h2>Budget</h2><button class="link" data-act="editBudget">${budget.length ? 'Edit' : 'Set up'}</button></div>
-    ${budget.length ? h`<p class="muted">${naira(limit)} planned</p><ul class="list">${budget.map((b) => h`<li class="budget"><div class="between"><b>${b.cat}</b><span>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left`}</span></div>${meter(b)}<small>${naira(b.spent)} of ${naira(b.limit)}${b.state === 'near' ? ' · almost used up' : ''}${b.once ? ' · this month only' : ''}</small></li>`)}</ul>`
+    ${budget.length ? h`<p class="muted">${naira(limit)} planned</p><ul class="list">${budget.map((b) => h`<li class="budget"><i class="dot">${catIcon(b.cat)}</i><div><div class="between"><b>${b.cat}</b><span>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left`}</span></div>${meter(b)}<small>${naira(b.spent)} of ${naira(b.limit)}${b.state === 'near' ? ' · almost used up' : ''}${b.once ? ' · this month only' : ''}</small></div></li>`)}</ul>`
     : h`<p>No budget for ${monthName(month)} yet.</p>${budgetItems(last).length > 0 && h`<button class="btn quiet" data-act="copyBudget">Copy from ${nice(last, { month: 'long' })}</button>`}`}
     ${unplanned.length > 0 && h`<h3>Not in your budget</h3><ul class="list">${unplanned.map(([c, n]) => h`<li class="between"><span>${c}</span><b>${naira(n)}</b></li>`)}</ul>`}</section>
   <section class="card"><div class="between"><h2>Savings</h2><button class="link" data-act="goal">Add goal</button></div>
-    ${state.goals.length ? h`<ul class="list">${state.goals.map((g) => { const total = state.savings.filter((s) => s.goal === g.id).reduce((a, s) => a + s.amount, 0); const now = saved[g.id] || 0; return h`<li class="budget"><button class="between plain" data-act="goal" data-id="${g.id}"><b>${g.name}</b><span>${naira(total)}${g.target ? ` of ${naira(g.target)}` : ''}</span></button>${g.monthly > 0 && h`${meter({ share: now / g.monthly, state: 'ok' })}<small>${naira(now)} of ${naira(g.monthly)} for ${nice(month, { month: 'long' })}</small>`}</li>`; })}</ul><button class="btn" data-act="saveMoney">I saved money</button>` : h`<p>Add your first goal, like a trip.</p>`}</section>
+    ${state.goals.length ? h`<ul class="list">${state.goals.map((g) => { const total = state.savings.filter((s) => s.goal === g.id).reduce((a, s) => a + s.amount, 0); const now = saved[g.id] || 0; return h`<li><button class="between plain" data-act="goal" data-id="${g.id}"><b class="title">${g.name}</b><span class="gold">${naira(total)}${g.target ? ` of ${naira(g.target)}` : ''}</span></button>${g.monthly > 0 && h`${meter({ share: now / g.monthly, state: 'ok' })}<small>${naira(now)} of ${naira(g.monthly)} for ${nice(month, { month: 'long' })}</small>`}</li>`; })}</ul><button class="btn" data-act="saveMoney">I saved money</button>` : h`<p>Add your first goal, like a trip.</p>`}</section>
   <section class="card"><div class="between"><h2>Subscriptions</h2><button class="link" data-act="sub">Add</button></div>
     ${state.subs.length ? h`<ul class="list">${[...state.subs].sort((a, b) => L.nextDue(a.day).localeCompare(L.nextDue(b.day))).map((s) => h`<li><button class="between plain" data-act="sub" data-id="${s.id}"><span><b>${s.name}</b><small>Next: ${nice(L.nextDue(s.day))}</small></span><em>${naira(s.amount)}</em></button></li>`)}</ul><p class="muted">${naira(state.subs.reduce((a, s) => a + s.amount, 0))} a month in total</p>` : h`<p>List what you pay for each month, so nothing surprises you.</p>`}</section>
   <button class="card row" data-act="recapNow"><span><b>Weekly recap</b><small>Where this week\u2019s money went</small></span>${icon('next')}</button>
@@ -104,9 +112,9 @@ function recapView() {
   const biggest = txs().filter((t) => t.dir === 'out' && t.date >= from && t.date <= to && t.category !== L.TRANSFER && t.category !== 'Savings').sort((a, b) => b.amount - a.amount)[0];
   return h`<header class="top"><button class="round" data-go="money" aria-label="Back to money">${icon('back')}</button><h1>Weekly recap</h1></header>
   <nav class="step"><button class="round" data-act="week" data-by="-7" aria-label="Week before">${icon('back')}</button><b>${nice(from, { day: 'numeric', month: 'short' })} to ${nice(to, { day: 'numeric', month: 'short' })}</b><button class="round" data-act="week" data-by="7" aria-label="Next week">${icon('next')}</button></nav>
-  <section class="hero">${flower('a')}${flower('b')}<p>You spent</p><strong class="big">${naira(now.spent)}</strong><p>${!before.spent ? 'Nothing recorded the week before' : diff === 0 ? 'The same as the week before' : `${naira(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the week before`}</p></section>
+  <section class="hero"><p>You spent</p><strong class="big">${naira(now.spent)}</strong><p>${!before.spent ? 'Nothing recorded the week before' : diff === 0 ? 'The same as the week before' : `${naira(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the week before`}</p></section>
   <section class="trio two"><div><small>Money in</small><b>${naira(now.income)}</b></div><div><small>Saved</small><b>${naira(saved)}</b></div></section>
-  <section class="card"><h2>Where it went</h2>${cats.length ? h`<ul class="list">${cats.map(([c, n]) => h`<li class="between"><span>${c}</span><b>${naira(n)}</b></li>`)}</ul>` : h`<p>No spending recorded this week.</p>`}${biggest && h`<p class="muted">Biggest single one: ${biggest.who || biggest.category}, ${naira(biggest.amount)}.</p>`}</section>`;
+  <section class="card"><h2>Where it went</h2>${cats.length ? h`<ul class="list">${cats.map(([c, n]) => h`<li class="budget"><i class="dot">${catIcon(c)}</i><div><div class="between"><b>${c}</b><span>${naira(n)}</span></div><div class="meter"><i style="width:${(n / now.spent) * 100}%"></i></div></div></li>`)}</ul>` : h`<p>No spending recorded this week.</p>`}${biggest && h`<p class="muted">Biggest single one: ${biggest.who || biggest.category}, ${naira(biggest.amount)}.</p>`}</section>`;
 }
 
 // ---------- Mind ----------
@@ -122,17 +130,19 @@ function mindView() {
   const strip = Array.from({ length: 14 }, (_, i) => L.addDays(today(), i - 13));
   const past = Object.keys(state.days).filter((k) => k !== mindDay && (state.days[k].journal || state.days[k].checkin)).sort().reverse().slice(0, 20);
   const prompt = d.prompt || L.promptFor(mindDay, promptShift);
-  return h`<header class="top"><h1>Mind</h1><button class="btn small quiet" data-act="hardDay">I\u2019m having a hard day</button></header>
-  <nav class="step"><button class="round" data-act="day" data-by="-1" aria-label="Day before">${icon('back')}</button><b>${isToday ? 'Today' : nice(mindDay)}</b><button class="round" data-act="day" data-by="1" aria-label="Next day" ${isToday ? h`disabled` : ''}>${icon('next')}</button></nav>
-  ${L.needsSupport(state.days) && h`<section class="card butter"><h2>It has been a heavy few days</h2><p>You don\u2019t have to carry it alone. Talking to someone you trust, or a professional, can help.</p><button class="btn" data-act="hardDay">See who I can talk to</button></section>`}
-  <section class="card"><div class="between"><h2>Check-in</h2>${c && h`<button class="link" data-act="checkin">Change</button>`}</div>
-    ${c ? h`<p><b>${FACES[c.score] || 'Checked in'}</b>${c.moods?.length ? `. You felt ${c.moods.join(', ').toLowerCase()}.` : ''}</p><p class="muted">${['rest', 'stress', 'energy'].filter((k) => c[k]).map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${c[k]}/5`).join(' · ')}</p>${c.causes?.length > 0 && h`<p class="muted">Because of: ${c.causes.join(', ').toLowerCase()}</p>`}` : h`<p>How are you, really?</p><button class="btn" data-act="checkin">Check in</button>`}
-    <div class="strip" aria-label="Your last 14 days">${strip.map((k) => { const s = state.days[k]?.checkin?.score; return h`<button class="s${s || 0}" data-act="pickDay" data-day="${k}" aria-label="${nice(k)}: ${FACES[s] || 'no check-in'}">${L.fromKey(k).getDate()}</button>`; })}</div><p class="key"><span>Hard day</span><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i><span>Great day</span></p></section>
-  <section class="card"><h2>Journal</h2><div class="prompt"><p>${prompt}</p>${!d.prompt && h`<button class="link" data-act="newPrompt">Another one</button>`}</div>
-    <textarea id="journal" rows="7" aria-label="Your journal" placeholder="Speak or write. Nobody is marking this.">${d.journal || ''}</textarea>
-    <div class="actions"><button class="btn quiet mic" id="speak">${icon('mic')}<span>Speak</span></button><small id="saved" class="muted" role="status"></small></div></section>
+  return h`<div class="page">
+  <nav class="step"><button class="round" data-act="day" data-by="-1" aria-label="Day before">${icon('back')}</button><b>${isToday ? nice(mindDay, { weekday: 'long', day: 'numeric', month: 'long' }) : nice(mindDay)}</b><button class="round" data-act="day" data-by="1" aria-label="Next day" ${isToday ? h`disabled` : ''}>${icon('next')}</button></nav>
+  ${L.needsSupport(state.days) && h`<section class="card"><h2>It has been a heavy few days</h2><p>You don\u2019t have to carry it alone. Talking to someone you trust, or a professional, can help.</p><button class="btn" data-act="hardDay">See who I can talk to</button></section>`}
+  <h1>${prompt}</h1>
+  <textarea id="journal" rows="6" aria-label="Your journal" placeholder="Speak or write. Nobody is marking this.">${d.journal || ''}</textarea>
+  <div class="actions"><button class="btn mic" id="speak">${icon('mic')}<span>Speak</span></button>${!d.prompt && h`<button class="btn quiet" data-act="newPrompt">Another question</button>`}<small id="saved" role="status"></small></div></div>
+  <div class="below">
+  <section><div class="between"><h2>${isToday ? 'Today you feel' : 'You felt'}</h2>${c && h`<button class="link" data-act="checkin">Change</button>`}</div>
+    ${c ? h`<div class="felt">${[FACES[c.score], ...(c.moods || [])].filter(Boolean).map((m) => h`<span>${m}</span>`)}</div><p class="muted">${['rest', 'stress', 'energy'].filter((k) => c[k]).map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${c[k]}/5`).join(' · ')}</p>${c.causes?.length > 0 && h`<p class="muted">Because of: ${c.causes.join(', ').toLowerCase()}</p>`}` : h`<p class="muted">How are you, really?</p><button class="btn" data-act="checkin">Check in</button>`}</section>
+  <button class="card row" data-act="hardDay"><span><b>I\u2019m having a hard day</b><small>Breathe, or talk to someone</small></span>${icon('next')}</button>
   <section class="card"><h2>Three good things</h2>${[0, 1, 2].map((i) => h`<input class="line" data-grateful="${i}" aria-label="Good thing ${i + 1}" placeholder="${['Something small', 'Someone', 'Something about you'][i]}" value="${d.gratitude?.[i] || ''}">`)}</section>
-  ${past.length > 0 && h`<section class="card"><h2>Looking back</h2><ul class="list">${past.map((k) => h`<li><button class="tx" data-act="pickDay" data-day="${k}"><span><b>${nice(k)}</b><small>${(state.days[k].journal || FACES[state.days[k].checkin?.score] || '').slice(0, 70)}</small></span>${icon('next')}</button></li>`)}</ul></section>`}`;
+  <section class="card"><h2>Your last 14 days</h2><div class="strip">${strip.map((k) => { const s = state.days[k]?.checkin?.score; return h`<button class="s${s || 0}" data-act="pickDay" data-day="${k}" aria-label="${nice(k)}: ${FACES[s] || 'no check-in'}">${L.fromKey(k).getDate()}</button>`; })}</div><p class="key"><span>Hard day</span><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i><span>Great day</span></p></section>
+  ${past.length > 0 && h`<section class="card"><h2>Looking back</h2><ul class="list">${past.map((k) => h`<li><button class="tx" data-act="pickDay" data-day="${k}"><span><b>${nice(k)}</b><small>${(state.days[k].journal || FACES[state.days[k].checkin?.score] || '').slice(0, 70)}</small></span>${icon('next')}</button></li>`)}</ul></section>`}</div>`;
 }
 
 let journalTimer;
@@ -216,7 +226,7 @@ function sortAs(t, cat, remember) {
 }
 function sortSheet(id) {
   const t = txs().find((x) => x.id === id);
-  sheet(`${naira(t.amount)}, ${t.who}`, h`${chips('cat', catsFor(t.dir), [], 'radio')}<label class="check"><input type="checkbox" name="remember" checked>Remember this for ${t.who}</label><button class="btn wide">Save</button>`, (f) => {
+  sheet('What was this for?', h`<p>${naira(t.amount)}, ${t.who}</p>${chips('cat', catsFor(t.dir), [], 'radio')}<label class="check"><input type="checkbox" name="remember" checked>Remember this for ${t.who}</label><button class="btn wide">Save</button>`, (f) => {
     need(f.get('cat'), 'Please choose one.');
     sortAs(t, f.get('cat'), Boolean(f.get('remember')));
   });
@@ -404,7 +414,7 @@ const forms = {
     }
   },
 };
-const signView = () => h`<section class="sign"><div class="mark">${flower('a')}<h1>Hali</h1>${flower('b')}</div><p>Your money, your mind and your days, in one private place.</p>
+const signView = () => h`<section class="sign"><div class="mark"><h1>Hali</h1>${flower()}</div><p>Your money, your mind and your days, in one private place.</p>
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
@@ -416,6 +426,7 @@ function render(force = false) {
   pending = false;
   const signedIn = Boolean(state.user);
   document.body.classList.toggle('out', !signedIn);
+  document.body.classList.toggle('journal', signedIn && state.loaded && page === 'mind' && !mindLocked());
   view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening Hali</p>` : pages[page]()).toString();
   document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (page === 'recap' ? 'money' : page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const speak = $('#speak');

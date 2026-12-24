@@ -108,7 +108,7 @@ await step('check-in and journal', async () => {
   await tab('today'); await page.click('[data-act=checkin]'); await page.click('dialog .wide'); await sees('Please choose how today was');
   await page.locator('input[name=score][value="4"]').check({ force: true }); await page.locator('input[value=Grateful]').check({ force: true }); await page.locator('input[name=rest][value="3"]').check({ force: true });
   await shot('7-check-in'); await page.click('dialog .wide');
-  await tab('mind'); await sees('You felt grateful');
+  await tab('mind'); await page.locator('.felt', { hasText: 'Grateful' }).waitFor();
   await page.fill('#journal', 'A quiet day.'); await page.fill('[data-grateful="0"]', 'Rain'); await page.locator('#saved', { hasText: 'Saved' }).waitFor();
   await page.reload(); await sees('Good'); await tab('mind'); assert.equal(await page.inputValue('#journal'), 'A quiet day.'); assert.equal(await page.inputValue('[data-grateful="0"]'), 'Rain');
   await shot('8-mind');
@@ -121,7 +121,7 @@ await step('voice assistant', async () => {
   await page.click('#tell'); await page.click('#talk'); await sees('Tap to stop'); await page.waitForTimeout(1200); await page.click('#talk');
   await sees('Here is what I understood'); await shot('10-assistant'); await page.click('dialog .wide');
   await tab('today'); await sees('Call Mum'); await shot('2-today');
-  await tab('mind'); await sees('grateful, overwhelmed'); assert.equal(await page.inputValue('#journal'), 'A quiet day.\n\nToday was stressful.');
+  await tab('mind'); await page.locator('.felt', { hasText: 'GratefulOverwhelmed' }).waitFor(); assert.equal(await page.inputValue('#journal'), 'A quiet day.\n\nToday was stressful.');
   await tab('money'); await sees('Fuel');
 });
 await step('worrying words bring up help', async () => { await tab('mind'); await page.fill('#journal', 'I want to die'); await sees('You matter'); await page.keyboard.press('Escape'); await page.fill('#journal', 'Better now'); await page.locator('#saved', { hasText: 'Saved' }).waitFor(); });
