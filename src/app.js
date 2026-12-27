@@ -23,6 +23,7 @@ let promptShift = 0;
 let unlocked = false;
 let hiddenAt = 0;
 let pending = false;
+let pressing = false; // a finger is down: redrawing now would lose the tap
 
 const monthName = (m) => nice(m, { month: 'long', year: 'numeric' });
 const txs = () => L.classify(state.tx, state.rules, state.settings.ownNames);
@@ -456,7 +457,7 @@ const TAB = { recap: 'money' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
   const typing = view.contains(document.activeElement) && document.activeElement.matches('input:not([type=file]),textarea');
-  if (!force && (typing || voice.busy() || journalDraft || P.hasDraft())) { pending = true; return; }
+  if (!force && (pressing || typing || voice.busy() || journalDraft || P.hasDraft())) { pending = true; return; }
   pending = false;
   const signedIn = Boolean(state.user);
   if (signedIn && state.settings.look) applyLook(state.settings.look);
@@ -497,6 +498,8 @@ view.addEventListener('input', (e) => {
 });
 view.addEventListener('change', (e) => { if (e.target.id === 'starter' && e.target.files[0]) loadStarter(e.target.files[0]); });
 view.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 200));
+view.addEventListener('pointerdown', () => { pressing = true; });
+for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => setTimeout(() => { pressing = false; if (pending) render(); }));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
 });

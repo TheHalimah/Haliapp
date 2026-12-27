@@ -53,7 +53,12 @@ export function habitCard(x, day) {
     ${s.paused ? h`<button class="link" data-act="habitResume" ${data}>Resume</button>` : x.every === 'day' && !counting && !ticked && !s.skip && h`<button class="link" data-act="habitSkip" ${data}>Not today</button>`}</li>`;
 }
 
-const log = (day, id, data) => db.save('habitlog', day, { [id]: data });
+const log = (day, id, data) => {
+  // Counted here straight away, so a second quick tap adds to the first one.
+  const old = state.habitlog[day] || {};
+  state.habitlog = { ...state.habitlog, [day]: { ...old, [id]: { ...old[id], ...data } } };
+  db.save('habitlog', day, { [id]: data });
+};
 export function tick(id, day) {
   const x = state.habits.find((y) => y.id === id);
   if (!x) return;
