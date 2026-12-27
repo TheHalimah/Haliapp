@@ -1,5 +1,5 @@
 // Keeps a copy of the app on the phone so it opens without internet.
-const CACHE = 'hali-3f081caa4f';
+const CACHE = 'hali-d2e8d70b93';
 const FILES = ["./","app.css","app.js","badge.png","figtree-latin-400-normal.woff2","figtree-latin-500-normal.woff2","figtree-latin-600-normal.woff2","figtree-latin-ext-400-normal.woff2","figtree-latin-ext-500-normal.woff2","figtree-latin-ext-600-normal.woff2","icon-192.png","icon-512.png","index.html","manifest.webmanifest","young-serif-latin-400-normal.woff2","young-serif-latin-ext-400-normal.woff2"];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

@@ -30,6 +30,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 
 /* Rows and cards */
 .top, .between, .row, .step { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.step b { text-align: center; } .step small { display: block; font-weight: 400; }
 .top:has(.round) { justify-content: flex-start; }
 .between > :first-child, .row > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .between > span:last-child { color: var(--soft); white-space: nowrap; } .between > span.gold { color: var(--gold); }

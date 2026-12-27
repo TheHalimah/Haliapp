@@ -14,7 +14,7 @@ import { habitOn, slotsFrom } from './reminders.js';
 
 const view = $('#view');
 let page = 'today';
-let month = L.monthKey();
+let picked = ''; // the money month being looked at, or '' for the current one
 let week = L.dayKey();
 let mindDay = L.dayKey();
 let promptShift = 0;
@@ -24,11 +24,15 @@ let pending = false;
 
 const monthName = (m) => nice(m, { month: 'long', year: 'numeric' });
 const txs = () => L.classify(state.tx, state.rules, state.settings.ownNames);
-const budgetItems = (m = L.monthKey()) => state.budgets[m]?.items || [];
-const spendCats = () => [...new Set([...budgetItems(), ...budgetItems(month)].map((b) => b.cat).concat(L.SPEND_CATEGORIES))];
+const payday = () => state.settings.payday || 25;
+const thisMonth = () => L.moneyMonth(today(), payday());
+const shown = () => picked || thisMonth();
+const rangeText = (m) => { const { from, to } = L.moneyRange(m, payday()); return `${nice(from, { day: 'numeric', month: 'short' })} to ${nice(to, { day: 'numeric', month: 'short' })}`; };
+const budgetItems = (m = thisMonth()) => state.budgets[m]?.items || [];
+const spendCats = () => [...new Set([...budgetItems(), ...budgetItems(shown())].map((b) => b.cat).concat(L.SPEND_CATEGORIES))];
 const catsFor = (dir) => [...(dir === 'in' ? L.INCOME_CATEGORIES : spendCats()), L.TRANSFER];
-const savedIn = (m) => state.savings.filter((s) => s.date.startsWith(m)).reduce((o, s) => ({ ...o, [s.goal]: (o[s.goal] || 0) + s.amount }), {});
-const monthTotals = (m) => L.totals(txs(), `${m}-01`, `${m}-31`);
+const savedIn = (m) => state.savings.filter((s) => L.moneyMonth(s.date, payday()) === m).reduce((o, s) => ({ ...o, [s.goal]: (o[s.goal] || 0) + s.amount }), {});
+const monthTotals = (m) => { const { from, to } = L.moneyRange(m, payday()); return L.totals(txs(), from, to); };
 const mindLocked = () => Boolean(state.settings.pin) && !unlocked;
 const round = (n) => naira(Math.round(n));
 
@@ -46,7 +50,7 @@ const ring = (share, state, top, amount, bottom) => h`<section class="ring ${sta
 function todayView() {
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const m = L.monthKey();
+  const m = thisMonth();
   const t = monthTotals(m);
   const budget = L.budgetStatus(budgetItems(m), t.byCategory);
   const left = budget.reduce((s, b) => s + b.left, 0);
@@ -65,7 +69,7 @@ function todayView() {
   const told = (x) => { const at = habitOn(x, state.habitlog, before); return at.done || at.skip; };
   const missed = state.habits.find((x) => x.every === 'day' && x.goal === 1 && x.start <= before && !told(x));
   return h`<header class="hello"><div><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></div><button class="round" data-go="settings" aria-label="Settings">${icon('gear')}</button></header>
-  ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', budget.length ? (left < 0 ? 'Over budget by' : `Left in ${nice(today(), { month: 'long' })}`) : `Spent in ${nice(today(), { month: 'long' })}`, naira(budget.length ? Math.abs(left) : t.spent), budget.length ? `of ${naira(limit)}` : `${naira(spentToday)} today`)}
+  ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', budget.length ? (left < 0 ? 'Over budget by' : `Left for ${nice(m, { month: 'long' })}`) : `Spent in ${nice(m, { month: 'long' })}`, naira(budget.length ? Math.abs(left) : t.spent), budget.length ? `of ${naira(limit)}` : `${naira(spentToday)} today`)}
   ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
   ${missed && h`<section class="card butter"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
   ${state.habits.length > 0 && h`<section class="card"><div class="between"><h2>Habits</h2><button class="link" data-act="part" data-part="habits">See all</button></div><ul class="list habits">${state.habits.map((x) => P.habitRow(x, today()))}</ul></section>`}
@@ -84,6 +88,7 @@ const txRow = (t) => h`<li><button class="tx" data-act="editTx" data-id="${t.id}
 
 function moneyView() {
   const all = txs();
+  const month = shown();
   const t = monthTotals(month);
   const budget = L.budgetStatus(budgetItems(month), t.byCategory);
   const limit = budget.reduce((s, b) => s + b.limit, 0);
@@ -91,11 +96,11 @@ function moneyView() {
   const unplanned = Object.entries(t.byCategory).filter(([c]) => !planned.has(c) && c !== 'Savings').sort((a, b) => b[1] - a[1]);
   const open = all.filter((x) => !x.category);
   const groups = [...new Map(open.map((x) => [L.partyKey(x), x])).values()];
-  const inMonth = all.filter((x) => x.date.startsWith(month));
+  const inMonth = all.filter((x) => L.moneyMonth(x.date, payday()) === month);
   const saved = savedIn(month);
   const last = L.addMonths(month, -1);
   return h`<header class="top"><h1>Money</h1><button class="btn small quiet" data-act="addTx">${icon('plus')}Add</button></header>
-  <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}</b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
+  <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}<small>${rangeText(month)}</small></b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
   <section class="trio"><div><small>Money in</small><b>${round(t.income)}</b></div><div><small>Spent</small><b>${round(t.spent)}</b></div><div><small>Saved</small><b>${round(Object.values(saved).reduce((a, b) => a + b, 0))}</b></div></section>
   ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and Hali remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
     ${x.suggest && h`<p class="muted">The same amount moved in your other bank. Did you move it yourself?</p>`}<div class="actions">${x.suggest && h`<button class="btn small" data-act="sortTransfer" data-id="${x.id}">Yes, my own transfer</button>`}<button class="btn small ${x.suggest ? 'quiet' : ''}" data-act="sort" data-id="${x.id}">Choose</button></div></li>`; })}</ul>${groups.length > 6 && h`<p class="muted">${groups.length - 6} more after these.</p>`}</section>`}
@@ -222,7 +227,7 @@ function txSheet(id) {
     const dir = f.get('dir') === 'Money in' ? 'in' : 'out';
     const data = { dir, amount, who: f.get('who').trim() || f.get('cat'), cat: f.get('cat'), date: f.get('date') };
     if (id) db.save('tx', id, data); else db.add('tx', { ...data, time: '', source: 'typed' });
-    month = data.date.slice(0, 7);
+    picked = L.moneyMonth(data.date, payday());
     toast('Saved.');
   }, (d) => d.addEventListener('change', (e) => {
     if (e.target.name === 'dir') $('[data-cats]', d).innerHTML = select('Category', 'cat', catsFor(e.target.value === 'Money in' ? 'in' : 'out'), '').toString();
@@ -242,6 +247,7 @@ function sortSheet(id) {
 }
 function budgetSheet() {
   const line = (b = {}) => h`<div class="pair"><input name="cat" list="cats" aria-label="Category" placeholder="Category" value="${b.cat || ''}"><input name="limit" aria-label="Amount" inputmode="decimal" placeholder="Amount" value="${b.limit || ''}"><label class="check"><input type="checkbox" name="once" ${b.once ? h`checked` : ''}>Only this month</label></div>`;
+  const month = shown();
   const items = budgetItems(month);
   sheet(`Budget for ${monthName(month)}`, h`<datalist id="cats">${L.SPEND_CATEGORIES.map((c) => h`<option value="${c}"></option>`)}</datalist><div data-lines>${(items.length ? items : [{ cat: 'Groceries' }, { cat: 'Subscriptions' }, {}]).map(line)}</div><button type="button" class="link" data-more>${icon('plus')}Add a line</button><button class="btn wide">Save budget</button>`, (f, b, d) => {
     const rows = [...d.querySelectorAll('.pair')].map((p) => ({ cat: $('[name=cat]', p).value.trim(), limit: L.parseAmount($('[name=limit]', p).value), once: $('[name=once]', p).checked })).filter((r) => r.cat || r.limit);
@@ -261,7 +267,7 @@ function goalSheet(id) {
   });
 }
 const recordSaving = (amount, date) => {
-  const parts = L.splitSaving(amount, state.goals, savedIn(date.slice(0, 7)));
+  const parts = L.splitSaving(amount, state.goals, savedIn(L.moneyMonth(date, payday())));
   db.saveMany(parts.map((p) => ({ name: 'savings', data: { ...p, date } })));
   return parts.map((p) => `${naira(p.amount)} to ${state.goals.find((g) => g.id === p.goal).name}`).join(' and ');
 };
@@ -350,6 +356,7 @@ function settingsView() {
   const old = state.helper && !(state.helper.version >= 2);
   return h`<header class="top"><button class="round" data-go="today" aria-label="Back to today">${icon('back')}</button><h1>Settings</h1></header>
   <section class="card"><h2>About you</h2><form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form></section>
+  <section class="card"><h2>Money month</h2><form data-form="payday">${field('My month starts on day', 'payday', payday(), 'type="number" min="1" max="31" inputmode="numeric" required')}<p class="muted">Now: ${nice(thisMonth(), { month: 'long' })} is ${rangeText(thisMonth())}, for salary, spending and savings.</p><button class="btn small">Save</button></form></section>
   <section class="card"><h2>Reminders</h2><p>${push.isOn() ? 'On for this device.' : 'Off for this device. Turn them on for each phone that should remind you.'}</p>
     ${push.isOn() && (!last || old) && h`<p class="error">${old ? 'One more step: copy the new helper below and paste it over the old one.' : 'One more step: set up the helper below. It sends the reminders.'}</p>`}
     ${push.isOn() && h`<form data-form="first">${field('First reminder of the day', 'first', state.push?.first || '06:00', 'type="time" required')}<p class="muted">Then every 4 hours until you\u2019re done: ${slotsFrom(state.push?.first).map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join(', ')}. Silent from 11 p.m.</p><button class="btn small">Save</button></form>`}
@@ -394,8 +401,8 @@ const actions = {
     db.saveMany([t, other].filter(Boolean).map((x) => ({ name: 'tx', id: x.id, data: { cat: L.TRANSFER } })));
     toast('Marked as your own transfer.');
   },
-  month: (e) => { month = L.addMonths(month, Number(e.by)); render(true); }, week: (e) => { week = L.addDays(week, Number(e.by)); render(true); },
-  editBudget: budgetSheet, copyBudget: () => { db.replace('budgets', month, { items: budgetItems(L.addMonths(month, -1)).filter((b) => !b.once) }); toast('Copied, without the one-time items.'); },
+  month: (e) => { picked = L.addMonths(shown(), Number(e.by)); render(true); }, week: (e) => { week = L.addDays(week, Number(e.by)); render(true); },
+  editBudget: budgetSheet, copyBudget: () => { db.replace('budgets', shown(), { items: budgetItems(L.addMonths(shown(), -1)).filter((b) => !b.once) }); toast('Copied, without the one-time items.'); },
   goal: (e) => goalSheet(e.id), saveMoney: saveSheet, sub: (e) => subSheet(e.id), recapNow: () => { week = today(); go('recap'); },
   checkin: checkinSheet, goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
   pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
@@ -413,6 +420,7 @@ const actions = {
 };
 const forms = {
   ...P.planForms,
+  payday: (f) => { const day = Number(f.get('payday')); need(Number.isInteger(day) && day >= 1 && day <= 31, 'Please type a day from 1 to 31.'); picked = ''; db.save('settings', 'main', { payday: day }); toast('Saved.'); },
   first: (f) => { db.save('settings', 'push', { first: f.get('first') }); toast('Saved.'); },
   name: (f) => { db.save('settings', 'main', { name: f.get('name').trim(), ownNames: f.get('own').split(',').map((x) => x.trim()).filter(Boolean) }); toast('Saved.'); },
   key: (f, form) => { const key = f.get('key').trim(); need(/^gsk_\w{20,}$/.test(key), 'A Groq key starts with gsk_. Please copy it again.'); db.save('settings', 'main', { groqKey: key }); form.reset(); toast('Voice is on.'); },
@@ -510,7 +518,7 @@ function follow() {
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { link = e.data?.link || ''; follow(); });
 
-db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
   console.error(err);
   if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
 });

@@ -3,7 +3,7 @@
 //   node build.js test && node tests/app.test.js [folder for screenshots]
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { dayKey, addDays, monthKey } from '../src/logic.js';
+import { dayKey, addDays, moneyMonth } from '../src/logic.js';
 import { open, helperBox } from './harness.js';
 
 const { page, shot, tab, settings, sees, step, groq, finish, url } = await open(5055);
@@ -19,7 +19,7 @@ await step('create an account', async () => {
 await step('starter file', async () => {
   await settings();
   const f = '/tmp/starter.json';
-  writeFileSync(f, JSON.stringify({ hali: 1, settings: { name: 'Ada', ownNames: ['Example Ada'] }, budgets: { [monthKey()]: [{ cat: 'Groceries', limit: 50000 }, { cat: 'Wedding gift', limit: 70000, once: true }] }, goals: [{ name: 'Trip', monthly: 150000 }, { name: 'Personal', monthly: 50000 }] }));
+  writeFileSync(f, JSON.stringify({ hali: 1, settings: { name: 'Ada', ownNames: ['Example Ada'] }, budgets: { [moneyMonth()]: [{ cat: 'Groceries', limit: 50000 }, { cat: 'Wedding gift', limit: 70000, once: true }] }, goals: [{ name: 'Trip', monthly: 150000 }, { name: 'Personal', monthly: 50000 }] }));
   await page.setInputFiles('#starter', f);
   await tab('money'); await sees('Wedding gift'); await sees('Trip');
 });
@@ -96,6 +96,16 @@ await step('PIN lock', async () => {
 await step('another account sees nothing', async () => {
   await settings(); await shot('12-settings'); await page.click('[data-act=signOut]'); await page.fill('[name=email]', 'b' + email); await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]'); await sees('set up Hali');
   await tab('money'); await sees('Nothing recorded this month'); assert.equal(await page.getByText('Fuel').count(), 0);
+});
+await step('the money month starts on payday', async () => {
+  const at = async (day) => { await page.clock.setFixedTime(Date.parse(`${day}T12:00:00+01:00`)); };
+  const add = async (kind, amount, who, cat, day) => { await page.click('[data-act=addTx]'); await page.locator('dialog .switch label', { hasText: kind }).click(); await page.fill('[name=amount]', amount); await page.fill('[name=who]', who); await page.selectOption('[name=cat]', cat); await page.fill('[name=date]', day); await page.click('dialog .wide'); await page.locator('dialog').waitFor({ state: 'detached' }); };
+  await at('2027-03-24'); await page.reload(); await sees('Spent in March'); await tab('money'); await sees('25 Feb to 24 Mar');
+  await at('2027-03-25'); await page.reload(); await sees('Spent in April'); await tab('money'); await sees('25 Mar to 24 Apr');
+  await add('Money in', '300k', 'Blue Sky', 'Salary', '2027-03-25'); await add('Money out', '7k', 'Market', 'Groceries', '2027-04-24');
+  await sees('April 2027'); await sees('₦300,000'); await sees('₦7,000'); await shot('14-payday');
+  await add('Money out', '900', 'Taxi', 'Transport', '2027-03-24'); await sees('March 2027'); assert.equal(await page.getByText('Blue Sky').count(), 0);
+  await settings(); await page.fill('[name=payday]', '1'); await page.locator('[data-form=payday] button').click(); await sees('March is 1 Mar to 31 Mar');
 });
 await step('laptop size', async () => { await page.setViewportSize({ width: 1280, height: 800 }); await shot('13-laptop'); });
 await finish();

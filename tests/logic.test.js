@@ -160,3 +160,10 @@ test('a sealed reminder opens only with the phone\u2019s own key', () => {
   assert.ok(crypto.verify('sha256', Buffer.from(`${head}.${claims}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
   assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, 'https://push.example');
 });
+test('the money month starts on payday', () => {
+  assert.deepEqual(L.moneyRange('2027-01'), { from: '2026-12-25', to: '2027-01-24' });
+  assert.deepEqual(['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-24', '2027-01-25'].map((d) => L.moneyMonth(d)), ['2026-12', '2027-01', '2027-01', '2027-01', '2027-02']);
+  assert.deepEqual(L.moneyRange('2027-03', 31), { from: '2027-02-28', to: '2027-03-30' });
+  assert.deepEqual([L.moneyRange('2027-02', 1), L.moneyMonth('2027-01-04', 5)], [{ from: '2027-02-01', to: '2027-02-28' }, '2026-12']);
+  for (const p of [1, 5, 15, 16, 25, 29, 30, 31]) for (let d = '2026-12-01'; d < '2028-03-05'; d = L.addDays(d, 1)) assert.ok(L.moneyMonth(d, p), `${d} with payday ${p}`);
+});

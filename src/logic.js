@@ -24,6 +24,19 @@ export const monthKey = (d = new Date()) => dayKey(d).slice(0, 7);
 export const fromKey = (key) => { const [y, m, d = 1] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 export const addDays = (key, n) => { const d = fromKey(key); d.setDate(d.getDate() + n); return dayKey(d); };
 export const addMonths = (month, n) => { const d = fromKey(month); d.setMonth(d.getMonth() + n); return monthKey(d); };
+
+// The money month starts on payday. With payday on the 25th, "January" runs from
+// 25 December to 24 January, so a salary pays for the month it is meant for.
+export function moneyRange(month, payday = 25) {
+  const start = (m) => { const d = fromKey(m); return `${m}-${pad(Math.min(payday, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))}`; };
+  const first = payday > 15 ? addMonths(month, -1) : month;
+  return { from: start(first), to: addDays(start(addMonths(first, 1)), -1) };
+}
+export function moneyMonth(day = dayKey(), payday = 25) {
+  const near = [-1, 0, 1].map((n) => addMonths(day.slice(0, 7), n));
+  return near.find((m) => { const r = moneyRange(m, payday); return day >= r.from && day <= r.to; });
+}
+
 export const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && dayKey(fromKey(s)) === s;
 
 export const partyKey = (tx) => `${tx.dir}-${String(tx.who || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().slice(0, 40)}`.replace(/ /g, '_');
