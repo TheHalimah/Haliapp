@@ -35,7 +35,7 @@ export async function turnOn() {
   const id = localStorage.getItem(ID) || db.newId();
   db.replace('devices', id, device);
   localStorage.setItem(ID, id);
-  (await navigator.serviceWorker.ready).showNotification('This is how I\u2019ll remind you', { body: 'Gently. But I won\u2019t forget.', icon: 'icon-192.png', badge: 'badge.png', tag: 'hali' });
+  (await navigator.serviceWorker.ready).showNotification('This is how I\u2019ll remind you', { body: 'Gently. But I won\u2019t forget.', icon: 'doap-192.png', badge: 'badge.png', tag: 'hali' });
 }
 
 export async function turnOff() {
