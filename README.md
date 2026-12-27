@@ -1,4 +1,4 @@
-# Hali
+# DOAP (Diary of a Phlegmatic)
 
 A private life app: money, a daily check-in and journal, habits, tasks, notes, gentle reminders, and a voice assistant.
 

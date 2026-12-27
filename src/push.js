@@ -28,8 +28,8 @@ async function subscribe() {
 }
 
 export async function turnOn() {
-  need(canPush(), 'This browser can\u2019t show reminders. Please open Hali in Chrome.');
-  need(await Notification.requestPermission() === 'granted', 'Your phone is blocking Hali\u2019s notifications. Allow them in Chrome\u2019s site settings, then try again.');
+  need(canPush(), 'This browser can\u2019t show reminders. Please open DOAP in Chrome.');
+  need(await Notification.requestPermission() === 'granted', 'Your phone is blocking DOAP\u2019s notifications. Allow them in Chrome\u2019s site settings, then try again.');
   let device;
   try { device = await subscribe(); } catch { throw new Error('Reminders could not be turned on. Check your internet and try again.'); }
   const id = localStorage.getItem(ID) || db.newId();
@@ -47,7 +47,7 @@ export async function turnOff() {
   try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); } catch { /* already gone */ }
 }
 
-// Phones sometimes change their address for reminders, so check it each time Hali opens.
+// Phones sometimes change their address for reminders, so check it each time DOAP opens.
 export async function refresh() {
   if (!isOn()) return;
   try { db.replace('devices', localStorage.getItem(ID), await subscribe()); } catch { /* try again next time */ }

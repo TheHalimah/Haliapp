@@ -25,7 +25,7 @@ const menu = async (what) => { await page.click('.bar .round'); await page.click
 const part = (name) => menu(`[data-part=${name}]`);
 await step('habits from the starter file', async () => {
   await page.goto(url);
-  await page.fill('[name=email]', `plan${Date.now()}@example.com`); await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]'); await sees('set up Hali');
+  await page.fill('[name=email]', `plan${Date.now()}@example.com`); await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]'); await sees('set up DOAP');
   await settings();
   writeFileSync('/tmp/starter2.json', JSON.stringify({ hali: 1, settings: { name: 'Ada' }, habits: [{ name: 'Morning prayer', every: 'day', goal: 1, pause: true, remind: true, ask: 'Did you pray this morning?' }, { name: 'Drink water', every: 'day', goal: 8, unit: 'glasses', remind: true }, { name: 'Read', every: 'week', goal: 1, remind: true }, { name: 'Morning walk', every: 'week', goal: 4, min: 6000, unit: 'steps', remind: true }] }));
   await page.setInputFiles('#starter', '/tmp/starter2.json'); await sees('Loaded');

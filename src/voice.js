@@ -28,7 +28,7 @@ export const busy = () => recording() || writing;
 
 export async function startRecording() {
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { throw new Error('Hali needs permission to use the microphone.'); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { throw new Error('DOAP needs permission to use the microphone.'); }
   const type = ['audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
   const recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 24000 });
   const chunks = [];

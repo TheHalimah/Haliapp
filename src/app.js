@@ -68,10 +68,10 @@ function homeView() {
   <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
-  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
+  ${first && h`<section class="card"><h2>Let\u2019s set up DOAP</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
   ${missed && h`<section class="card alert ask"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
   <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
-    ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>Hali will remind you gently</small></span></button>`}</section>
+    ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>DOAP will remind you gently</small></span></button>`}</section>
   <section><h2>A moment for you</h2><div class="tiles two"><button class="tile" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${icon(day.checkin ? 'check' : 'heart')}<b>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</b><small>${day.checkin ? 'Well done for showing up' : 'It takes one minute'}</small></button><button class="tile" data-go="mind">${icon('pen')}<b>${day.journal ? 'Back to your journal' : 'Write in your journal'}</b><small>${day.journal ? 'You wrote today' : 'A fresh page is waiting'}</small></button></div></section>
   ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}`;
 }
@@ -99,7 +99,7 @@ function moneyView() {
   <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}<small>${rangeText(month)}</small></b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
   ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', !limit ? `Spent in ${name}` : left < 0 ? `Over budget in ${name} by` : `Left for ${name}`, naira(limit ? Math.abs(left) : t.spent), limit ? `of ${naira(limit)}` : `${naira(L.totals(all, today(), today()).spent)} today`)}
   <section class="trio"><div><small>Money in</small><b>${round(t.income)}</b></div><div><small>Spent</small><b>${round(t.spent)}</b></div><div><small>Saved</small><b>${round(Object.values(saved).reduce((a, b) => a + b, 0))}</b></div></section>
-  ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and Hali remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
+  ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and DOAP remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
     ${x.suggest && h`<p class="muted">The same amount moved in your other bank. Did you move it yourself?</p>`}<div class="actions">${x.suggest && h`<button class="btn small" data-act="sortTransfer" data-id="${x.id}">Yes, my own transfer</button>`}<button class="btn small ${x.suggest ? 'quiet' : ''}" data-act="sort" data-id="${x.id}">Choose</button></div></li>`; })}</ul>${groups.length > 6 && h`<p class="muted">${groups.length - 6} more after these.</p>`}</section>`}
   <section class="card"><div class="between"><h2>Budget</h2><button class="link" data-act="editBudget">${budget.length ? 'Edit' : 'Set up'}</button></div>
     ${budget.length ? h`<p class="muted">${naira(limit)} planned</p><ul class="list">${budget.map((b) => h`<li class="budget"><i class="dot">${catIcon(b.cat)}</i><div><div class="between"><b>${b.cat}</b><span>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left`}</span></div>${meter(b)}<small>${naira(b.spent)} of ${naira(b.limit)}${b.state === 'near' ? ' · almost used up' : ''}${b.once ? ' · this month only' : ''}</small></div></li>`)}</ul>`
@@ -199,7 +199,7 @@ function hardDay(urgent = false) {
   sheet(urgent ? 'You matter. Please talk to someone now' : 'I\u2019m glad you\u2019re here', h`<p>${urgent ? 'What you wrote sounds really painful. You don\u2019t have to face it alone. Please call one of these people now. If you might hurt yourself, call 112 or go to the nearest hospital.' : 'Hard days pass. Start with one small thing.'}</p>
     ${!urgent && h`<div class="breath"><i></i><p>Breathe in as it grows, and out as it shrinks. Do this five times.</p></div><details><summary>Come back to the room</summary><p>Name 5 things you can see, 4 you can touch, 3 you can hear, 2 you can smell and 1 you can taste.</p></details><details><summary>Be kind to your body</summary><p>Drink a glass of water, wash your face, and step outside for two minutes.</p></details>`}
     <h3>Talk to someone</h3><ul class="list">${people.map((p) => call(p.name, p.phone))}${HELP.map((x) => call(...x))}</ul><button type="button" class="link" data-people>Add someone I trust</button>
-    <p class="muted">Hali supports you, but it does not replace a doctor or therapist.</p>`, null, (d, close) => {
+    <p class="muted">DOAP supports you, but it does not replace a doctor or therapist.</p>`, null, (d, close) => {
     d.classList.add('help');
     $('[data-people]', d).onclick = () => { close(); peopleSheet(); };
   });
@@ -268,7 +268,7 @@ const recordSaving = (amount, date) => {
   db.saveMany(parts.map((p) => ({ name: 'savings', data: { ...p, date } })));
   return parts.map((p) => `${naira(p.amount)} to ${state.goals.find((g) => g.id === p.goal).name}`).join(' and ');
 };
-const saveSheet = () => sheet('I saved money', h`${field('How much?', 'amount', '', 'inputmode="decimal" required')}${field('Date', 'date', today(), 'type="date" required')}<p class="muted">Hali fills your goals in order, starting with ${state.goals[0].name}.</p><button class="btn wide">Save</button>`, (f) => {
+const saveSheet = () => sheet('I saved money', h`${field('How much?', 'amount', '', 'inputmode="decimal" required')}${field('Date', 'date', today(), 'type="date" required')}<p class="muted">DOAP fills your goals in order, starting with ${state.goals[0].name}.</p><button class="btn wide">Save</button>`, (f) => {
   const amount = L.parseAmount(f.get('amount'));
   need(amount, 'Please type an amount.');
   toast(`Well done. ${recordSaving(amount, f.get('date'))}.`);
@@ -314,7 +314,7 @@ function saveItems(items) {
 }
 function assistant() {
   flushJournal();
-  sheet('Tell Hali', h`<div data-step><p>Say or type anything. For example: \u201cI spent 5k on fuel, I\u2019ve prayed, and remind me to call Mum tomorrow at 4.\u201d</p>
+  sheet('Tell DOAP', h`<div data-step><p>Say or type anything. For example: \u201cI spent 5k on fuel, I\u2019ve prayed, and remind me to call Mum tomorrow at 4.\u201d</p>
     <button type="button" class="talk" id="talk">${icon('mic')}<span>Tap and speak</span></button>
     <textarea name="words" rows="3" aria-label="Or type it" placeholder="Or type it here"></textarea><button class="btn wide" value="sort">Sort it</button></div>`,
   async (f, button, d) => {
@@ -355,12 +355,12 @@ function settingsView() {
   const part = (name, status, body) => h`<details class="card fold" data-fold="${name}" ${openParts.has(name) ? h`open` : ''}><summary><span><b>${name}</b><small>${status}</small></span>${icon('next')}</summary><div>${body}</div></details>`;
   return h`<header class="who"><i class="face">${(s.name || state.user.email)[0].toUpperCase()}</i><div><h1>${s.name || 'Hello'}</h1><small>${state.user.email}</small></div></header>
   ${lookPicker()}
-  ${part('About you', s.name || 'Add your name', h`<form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form>`)}
-  ${part('Reminders', push.isOn() ? 'On for this device' : 'Off for this device', h`<p>${push.isOn() ? 'Hali will nudge you on this device.' : 'Turn them on for each phone that should remind you.'}</p>
+  ${part('About you', s.name || 'Add your name', h`<form data-form="name">${field('What should DOAP call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps DOAP spot transfers between your own accounts.</p><button class="btn small">Save</button></form>`)}
+  ${part('Reminders', push.isOn() ? 'On for this device' : 'Off for this device', h`<p>${push.isOn() ? 'DOAP will nudge you on this device.' : 'Turn them on for each phone that should remind you.'}</p>
     ${push.isOn() && (!last || old) && h`<p class="error">${old ? 'One more step: copy the new helper below and paste it over the old one.' : 'One more step: set up the helper below. It sends the reminders.'}</p>`}
     ${push.isOn() && h`<form data-form="first">${field('First reminder of the day', 'first', state.push?.first || '06:00', 'type="time" required')}<p class="muted">Then every 4 hours until you\u2019re done: ${slotsFrom(state.push?.first).map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join(', ')}. Silent from 11 p.m.</p><button class="btn small">Save</button></form>`}
     <button class="btn small ${push.isOn() ? 'quiet' : ''}" data-act="${push.isOn() ? 'pushOff' : 'pushOn'}">${push.isOn() ? 'Turn off on this device' : 'Turn on reminders'}</button>`)}
-  ${part('Bank emails and helper', state.helper?.problem ? 'Needs your attention' : last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not connected yet', h`<p>The helper reads your bank alert emails and sends your reminders. It runs in your own Google account.</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p>`)}
+  ${part('Bank emails and helper', state.helper?.problem ? 'Needs your attention' : last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not connected yet', h`<p>The helper reads your bank alert emails and sends your reminders. It runs in your own Google account.</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your DOAP. Paste it only into your own Google Apps Script. Never send it to anyone.</p>`)}
   ${part('Money month', `Starts on day ${payday()}`, h`<form data-form="payday">${field('My month starts on day', 'payday', payday(), 'type="number" min="1" max="31" inputmode="numeric" required')}<p class="muted">Now: ${nice(thisMonth(), { month: 'long' })} is ${rangeText(thisMonth())}, for salary, spending and savings.</p><button class="btn small">Save</button></form>`)}
   ${part('Voice key', s.groqKey ? 'Your Groq key is saved' : 'Not added yet', h`<p>${s.groqKey ? 'Paste a new key here if you ever change it.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form>`)}
   ${part('Journal PIN', s.pin ? 'Your journal is locked' : 'No PIN yet', h`<p>${s.pin ? 'Only you can open your journal and check-ins.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button>`)}
@@ -380,8 +380,8 @@ function pinSheet() {
 }
 async function loadStarter(file) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch { return fail('That is not a Hali starter file.'); }
-  if (data.hali !== 1) return fail('That is not a Hali starter file.');
+  try { data = JSON.parse(await file.text()); } catch { return fail('That is not a DOAP starter file.'); }
+  if (data.hali !== 1) return fail('That is not a DOAP starter file.');
   const writes = [];
   if (data.settings) writes.push({ name: 'settings', id: 'main', data: { ...data.settings, ...(state.settings.name ? { name: state.settings.name } : {}) } });
   for (const [m, items] of Object.entries(data.budgets || {})) if (!budgetItems(m).length) writes.push({ name: 'budgets', id: m, data: { items } });
@@ -409,7 +409,7 @@ const actions = {
   pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
   setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
   removePerson: (e) => db.save('settings', 'main', { people: state.settings.people.filter((_, i) => i !== Number(e.i)) }),
-  forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to Hali. Your PIN will be removed and you can choose a new one on your page.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
+  forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to DOAP. Your PIN will be removed and you can choose a new one on your page.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
     try { await db.confirmPassword(f.get('password')); } catch { throw new Error('That password is not right, or there is no internet.'); }
     db.save('settings', 'main', { pin: null });
   }),
@@ -447,7 +447,7 @@ const forms = {
     }
   },
 };
-const signView = () => h`<section class="sign"><div class="mark"><h1>Hali</h1>${flower()}</div><p>Your money, your mind and your days, in one private place.</p>
+const signView = () => h`<section class="sign"><div class="mark"><h1>DOAP</h1>${flower()}</div><p class="full">Diary of a Phlegmatic</p><p>Your money, your mind and your days, in one private place.</p>
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
@@ -460,17 +460,17 @@ function render(force = false) {
   pending = false;
   const signedIn = Boolean(state.user);
   if (signedIn && state.settings.look) applyLook(state.settings.look);
-  $('#face').textContent = (state.settings.name || state.user?.email || 'H')[0].toUpperCase();
+  $('#face').textContent = (state.settings.name || state.user?.email || 'D')[0].toUpperCase();
   document.body.classList.toggle('out', !signedIn);
   document.body.classList.toggle('journal', signedIn && state.loaded && (page === 'note' || (page === 'mind' && !mindLocked())));
-  view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening Hali</p>` : pages[page]()).toString();
+  view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening DOAP</p>` : pages[page]()).toString();
   document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (TAB[page] || page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const speak = $('#speak');
   P.wireNote();
   if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
 }
 function go(to) {
-  if (voice.busy()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, Hali is still writing that down.');
+  if (voice.busy()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, DOAP is still writing that down.');
   flushJournal(); P.flushNote(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0);
 }
 P.init({ go, render });
@@ -502,7 +502,7 @@ document.addEventListener('visibilitychange', () => {
 });
 $('#tell').addEventListener('click', assistant);
 
-// A tap on a reminder opens Hali with a link such as #done=habit=day or #plan.
+// A tap on a reminder opens DOAP with a link such as #done=habit=day or #plan.
 let link = location.hash;
 let checkedDevice = false;
 function follow() {

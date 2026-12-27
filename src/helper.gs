@@ -1,12 +1,12 @@
 /**
- * Hali's helper. It runs in your own Google account, every 5 minutes, and does two jobs.
+ * DOAP's helper. It runs in your own Google account, every 5 minutes, and does two jobs.
  * 1. It looks for alert emails from GTBank and FCMB, and copies the amount, date and name
- *    into your Hali. It does not copy balances or account numbers, and it never sends,
+ *    into your DOAP. It does not copy balances or account numbers, and it never sends,
  *    changes or deletes email.
- * 2. It sends your reminders to the phones where you turned them on in Hali.
+ * 2. It sends your reminders to the phones where you turned them on in DOAP.
  *
  * To start it: choose "start" at the top, then press Run.
- * KEEP THIS PRIVATE. The key below opens your Hali.
+ * KEEP THIS PRIVATE. The key below opens your DOAP.
  */
 const KEY = 'PASTE_KEY';
 const API_KEY = '__API_KEY__';
@@ -18,7 +18,7 @@ function start() {
   PropertiesService.getScriptProperties().deleteAllProperties();
   ScriptApp.newTrigger('check').timeBased().everyMinutes(5).create();
   check();
-  console.log('Hali is connected. You can close this page.');
+  console.log('DOAP is connected. You can close this page.');
 }
 
 function check() {
@@ -100,7 +100,7 @@ function signIn() {
   const res = UrlFetchApp.fetch('https://securetoken.googleapis.com/v1/token?key=' + API_KEY, {
     method: 'post', payload: { grant_type: 'refresh_token', refresh_token: KEY }, muteHttpExceptions: true,
   });
-  if (res.getResponseCode() !== 200) throw new Error('Hali did not accept the key. Open Hali, copy the helper again and paste it here.');
+  if (res.getResponseCode() !== 200) throw new Error('DOAP did not accept the key. Open DOAP, copy the helper again and paste it here.');
   const data = JSON.parse(res.getContentText());
   return { token: data.id_token, uid: data.user_id };
 }
@@ -123,7 +123,7 @@ const plain = (v) => 'mapValue' in v ? plainAll(v.mapValue.fields) : 'arrayValue
 const plainAll = (fields) => { const out = {}; Object.keys(fields || {}).forEach((k) => { out[k] = plain(fields[k]); }); return out; };
 const plainDoc = (d) => Object.assign(plainAll(d.fields), { id: d.name.split('/').pop() });
 function answer(res) {
-  if (res.getResponseCode() !== 200) throw new Error('Hali could not be read (code ' + res.getResponseCode() + ').');
+  if (res.getResponseCode() !== 200) throw new Error('DOAP could not be read (code ' + res.getResponseCode() + ').');
   return JSON.parse(res.getContentText());
 }
 function read(session, path) {
@@ -138,7 +138,7 @@ const openTasks = (session) => answer(request(session, 'post', ':runQuery', { st
 function addOnce(session, t) {
   const data = { bank: t.bank, dir: t.dir, amount: t.amount, date: t.date, time: t.time, who: t.who, desc: t.desc, charge: t.charge, source: 'email' };
   const code = send(session, 'post', 'tx', data, '?documentId=' + t.id).getResponseCode();
-  if (code !== 200 && code !== 409) throw new Error('Hali could not save a transaction (code ' + code + ').');
+  if (code !== 200 && code !== 409) throw new Error('DOAP could not save a transaction (code ' + code + ').');
 }
 
 __ALERTS__

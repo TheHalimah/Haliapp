@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
 
 // Reminders. The helper sends { title, body, go, habit, day, tag }.
 self.addEventListener('push', (e) => {
-  const m = e.data ? e.data.json() : { title: 'Hali', body: 'Something is waiting for you.', go: 'today' };
+  const m = e.data ? e.data.json() : { title: 'DOAP', body: 'Something is waiting for you.', go: 'today' };
   e.waitUntil(self.registration.showNotification(m.title, {
     body: m.body, tag: m.tag || 'hali', renotify: true, icon: 'icon-192.png', badge: 'badge.png', data: m,
     actions: m.habit ? [{ action: 'done', title: 'Done' }, { action: 'skip', title: 'Not today' }] : [],

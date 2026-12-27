@@ -1,5 +1,5 @@
 // Light or dark, the colours, and the journal's handwriting. Kept on the device too, so
-// Hali opens in the right colours before the data has loaded.
+// DOAP opens in the right colours before the data has loaded.
 import { h, icon } from './ui.js';
 
 const MODES = { light: 'Light', dark: 'Dark', auto: 'Match my phone' };
@@ -20,7 +20,7 @@ export function applyLook(saved = look) {
 system.addEventListener('change', () => applyLook());
 
 const options = (name, list, inside) => h`<div class="looks ${name}">${Object.entries(list).map(([k, label]) => h`<button data-act="look" data-name="${name}" data-value="${k}" aria-pressed="${look[name] === k}">${inside(k)}<span>${label}</span></button>`)}</div>`;
-export const lookPicker = () => h`<section class="card"><h2>How Hali looks</h2>
+export const lookPicker = () => h`<section class="card"><h2>How DOAP looks</h2>
   ${options('mode', MODES, () => '')}
   <h3>Colours</h3>${options('colour', COLOURS, (k) => h`<i class="swatch" data-colour="${k}"><b></b><b></b><b></b></i>`)}
   <h3>Journal handwriting</h3>${options('hand', HANDS, (k) => h`<i class="sample" data-hand="${k}">Dear me</i>`)}</section>`;

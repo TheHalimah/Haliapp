@@ -14,7 +14,7 @@ await step('create an account', async () => {
   await page.fill('[name=email]', email); await page.fill('[name=password]', 'short');
   await page.click('[value=new]'); await sees('at least 8');
   await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]');
-  await sees('set up Hali');
+  await sees('set up DOAP');
 });
 await step('starter file', async () => {
   await settings();
@@ -94,7 +94,7 @@ await step('PIN lock', async () => {
   await page.click('[data-act=forgotPin]'); await page.fill('dialog [name=password]', 'wrong-password'); await page.click('dialog .wide'); await sees('That password is not right'); await page.fill('dialog [name=password]', 'correct-horse'); await page.click('dialog .wide'); await page.locator('#journal').waitFor();
 });
 await step('another account sees nothing', async () => {
-  await settings(); await shot('12-settings'); await page.click('[data-act=signOut]'); await page.fill('[name=email]', 'b' + email); await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]'); await sees('set up Hali');
+  await settings(); await shot('12-settings'); await page.click('[data-act=signOut]'); await page.fill('[name=email]', 'b' + email); await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]'); await sees('set up DOAP');
   await tab('money'); await sees('Nothing recorded this month'); assert.equal(await page.getByText('Fuel').count(), 0);
 });
 await step('the money month starts on payday', async () => {
