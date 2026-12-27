@@ -9,10 +9,12 @@ import { makePin, checkPin } from './pin.js';
 import helperSource from './helper.gs';
 import { today, nice, soon, fail } from './shared.js';
 import * as P from './plan.js';
+import { applyLook, changeLook, lookPicker } from './look.js';
 import * as push from './push.js';
 import { habitOn, slotsFrom } from './reminders.js';
 
 const view = $('#view');
+const menu = $('#menu');
 let page = 'today';
 let picked = ''; // the money month being looked at, or '' for the current one
 let week = L.dayKey();
@@ -46,40 +48,32 @@ const RING = 2 * Math.PI * 116;
 const ring = (share, state, top, amount, bottom) => h`<section class="ring ${state}"><svg viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="116"/>${share > 0 && h`<circle class="used" cx="130" cy="130" r="116" stroke-dasharray="${Math.min(1, share) * RING} ${RING}"/>`}</svg>
   <div><span>${top}</span><strong style="font-size:${Math.min(44, Math.floor(330 / amount.length))}px">${amount}</strong><span>${bottom}</span></div></section>`;
 
-// ---------- Today ----------
-function todayView() {
+// ---------- Home ----------
+function homeView() {
   const hour = new Date().getHours();
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const m = thisMonth();
-  const t = monthTotals(m);
-  const budget = L.budgetStatus(budgetItems(m), t.byCategory);
-  const left = budget.reduce((s, b) => s + b.left, 0);
-  const limit = budget.reduce((s, b) => s + b.limit, 0);
-  const spentToday = L.totals(txs(), today(), today()).spent;
-  const latest = txs().slice(0, 3);
-  const open = txs().filter((x) => !x.category);
-  const near = budget.filter((b) => b.state !== 'ok');
   const day = state.days[today()] || {};
-  const subs = state.subs.map((s) => ({ ...s, due: L.nextDue(s.day) })).filter((s) => s.due <= L.addDays(today(), 5));
-  const first = !state.tx.length && !budget.length;
   const tasks = L.groupTasks(state.tasks);
-  const due = [...tasks.late, ...tasks.today];
+  const due = [...tasks.late, ...tasks.today].sort((a, b) => P.isLate(b) - P.isLate(a));
+  const late = due.filter(P.isLate).length;
+  const finished = state.tasks.filter((t) => !t.open && t.done === today()).length;
   const before = L.addDays(today(), -1);
   // Ask once about yesterday, so a missed day always has a reason.
   const told = (x) => { const at = habitOn(x, state.habitlog, before); return at.done || at.skip; };
   const missed = state.habits.find((x) => x.every === 'day' && x.goal === 1 && x.start <= before && !told(x));
-  return h`<header class="hello"><div><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1></div><button class="round" data-go="settings" aria-label="Settings">${icon('gear')}</button></header>
-  ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', budget.length ? (left < 0 ? 'Over budget by' : `Left for ${nice(m, { month: 'long' })}`) : `Spent in ${nice(m, { month: 'long' })}`, naira(budget.length ? Math.abs(left) : t.spent), budget.length ? `of ${naira(limit)}` : `${naira(spentToday)} today`)}
-  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is in Settings.</p><button class="btn" data-go="settings">Open Settings</button></section>`}
-  ${missed && h`<section class="card butter"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
-  ${state.habits.length > 0 && h`<section class="card"><div class="between"><h2>Habits</h2><button class="link" data-act="part" data-part="habits">See all</button></div><ul class="list habits">${state.habits.map((x) => P.habitRow(x, today()))}</ul></section>`}
-  ${due.length > 0 && h`<section class="card"><div class="between"><h2>To do today</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${due.slice(0, 6).map(P.taskRow)}</ul></section>`}
-  <section class="card row"><span><h2>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</h2><small>${day.checkin ? 'Well done for showing up' : 'One minute, just for you'}</small></span><button class="btn small ${day.checkin ? 'quiet' : ''}" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${day.checkin ? 'See it' : 'Check in'}</button></section>
-  ${open.length > 0 && h`<button class="card row" data-go="money"><span><b>${open.length} to sort</b><small>Tell Hali what ${open.length === 1 ? 'this was' : 'these were'} for</small></span>${icon('next')}</button>`}
-  ${near.map((b) => h`<button class="card row warn" data-go="money"><span><b>${b.cat} is ${b.state === 'over' ? 'over budget' : 'almost used up'}</b><small>${b.state === 'over' ? `${naira(-b.left)} over` : `${naira(b.left)} left of ${naira(b.limit)}`}</small></span>${icon('next')}</button>`)}
-  ${subs.map((s) => h`<div class="card row"><span><b>${s.name} renews ${s.due === today() ? 'today' : nice(s.due)}</b><small>${naira(s.amount)}</small></span></div>`)}
-  ${L.fromKey(today()).getDay() === 0 && h`<button class="card row butter" data-act="recapNow"><span><b>Your Sunday money recap is ready</b><small>See where this week\u2019s money went</small></span>${icon('next')}</button>`}
-  ${latest.length > 0 && h`<section class="plainlist"><div class="between"><h2>Latest</h2><small>${naira(spentToday)} spent today</small></div><ul class="list">${latest.map(txRow)}</ul></section>`}`;
+  const first = !state.tx.length && !state.habits.length && !budgetItems().length;
+  const things = (n) => `${n} ${n === 1 ? 'thing' : 'things'}`;
+  const summary = due.length ? `${things(due.length)} to do today${late ? `, ${late === due.length ? (late === 1 ? 'and it\u2019s late' : 'all late') : `${late} late`}` : ''}` : finished ? 'Everything is done. Rest a little.' : 'Nothing on your list yet';
+  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}</p>${flower()}${flower('small')}</header>
+  <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
+    ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
+    : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
+  ${first && h`<section class="card"><h2>Let\u2019s set up Hali</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
+  ${missed && h`<section class="card alert ask"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
+  <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
+    ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>Hali will remind you gently</small></span></button>`}</section>
+  <section><h2>A moment for you</h2><div class="tiles two"><button class="tile" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${icon(day.checkin ? 'check' : 'heart')}<b>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</b><small>${day.checkin ? 'Well done for showing up' : 'It takes one minute'}</small></button><button class="tile" data-go="mind">${icon('pen')}<b>${day.journal ? 'Back to your journal' : 'Write in your journal'}</b><small>${day.journal ? 'You wrote today' : 'A fresh page is waiting'}</small></button></div></section>
+  ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}`;
 }
 
 // ---------- Money ----------
@@ -99,8 +93,11 @@ function moneyView() {
   const inMonth = all.filter((x) => L.moneyMonth(x.date, payday()) === month);
   const saved = savedIn(month);
   const last = L.addMonths(month, -1);
+  const left = limit - budget.reduce((s, b) => s + b.spent, 0);
+  const name = nice(month, { month: 'long' });
   return h`<header class="top"><h1>Money</h1><button class="btn small quiet" data-act="addTx">${icon('plus')}Add</button></header>
   <nav class="step"><button class="round" data-act="month" data-by="-1" aria-label="Month before">${icon('back')}</button><b>${monthName(month)}<small>${rangeText(month)}</small></b><button class="round" data-act="month" data-by="1" aria-label="Next month">${icon('next')}</button></nav>
+  ${ring(limit ? (limit - left) / limit : 0, left < 0 ? 'over' : '', !limit ? `Spent in ${name}` : left < 0 ? `Over budget in ${name} by` : `Left for ${name}`, naira(limit ? Math.abs(left) : t.spent), limit ? `of ${naira(limit)}` : `${naira(L.totals(all, today(), today()).spent)} today`)}
   <section class="trio"><div><small>Money in</small><b>${round(t.income)}</b></div><div><small>Spent</small><b>${round(t.spent)}</b></div><div><small>Saved</small><b>${round(Object.values(saved).reduce((a, b) => a + b, 0))}</b></div></section>
   ${groups.length > 0 && h`<section class="card butter"><h2>What were these for?</h2><p>Choose once and Hali remembers next time.</p><ul class="list">${groups.slice(0, 6).map((x) => { const n = open.filter((y) => L.partyKey(y) === L.partyKey(x)).length; return h`<li class="sort"><div class="between"><span><b>${x.who}</b><small>${nice(x.date)} · ${x.bank || 'Added by you'}${n > 1 ? ` · ${n} times` : ''}</small></span><em class="${x.dir}">${x.dir === 'in' ? '+' : '-'}${naira(x.amount)}</em></div>
     ${x.suggest && h`<p class="muted">The same amount moved in your other bank. Did you move it yourself?</p>`}<div class="actions">${x.suggest && h`<button class="btn small" data-act="sortTransfer" data-id="${x.id}">Yes, my own transfer</button>`}<button class="btn small ${x.suggest ? 'quiet' : ''}" data-act="sort" data-id="${x.id}">Choose</button></div></li>`; })}</ul>${groups.length > 6 && h`<p class="muted">${groups.length - 6} more after these.</p>`}</section>`}
@@ -144,7 +141,7 @@ function mindView() {
   const strip = Array.from({ length: 14 }, (_, i) => L.addDays(today(), i - 13));
   const past = Object.keys(state.days).filter((k) => k !== mindDay && (state.days[k].journal || state.days[k].checkin)).sort().reverse().slice(0, 20);
   const prompt = d.prompt || L.promptFor(mindDay, promptShift);
-  return h`<div class="page">
+  return h`<div class="page lined">
   <nav class="step"><button class="round" data-act="day" data-by="-1" aria-label="Day before">${icon('back')}</button><b>${isToday ? nice(mindDay, { weekday: 'long', day: 'numeric', month: 'long' }) : nice(mindDay)}</b><button class="round" data-act="day" data-by="1" aria-label="Next day" ${isToday ? h`disabled` : ''}>${icon('next')}</button></nav>
   ${L.needsSupport(state.days) && h`<section class="card"><h2>It has been a heavy few days</h2><p>You don\u2019t have to carry it alone. Talking to someone you trust, or a professional, can help.</p><button class="btn" data-act="hardDay">See who I can talk to</button></section>`}
   <h1>${prompt}</h1>
@@ -154,7 +151,7 @@ function mindView() {
   <section><div class="between"><h2>${isToday ? 'Today you feel' : 'You felt'}</h2>${c && h`<button class="link" data-act="checkin">Change</button>`}</div>
     ${c ? h`<div class="felt">${[FACES[c.score], ...(c.moods || [])].filter(Boolean).map((m) => h`<span>${m}</span>`)}</div><p class="muted">${['rest', 'stress', 'energy'].filter((k) => c[k]).map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${c[k]}/5`).join(' · ')}</p>${c.causes?.length > 0 && h`<p class="muted">Because of: ${c.causes.join(', ').toLowerCase()}</p>`}` : h`<p class="muted">How are you, really?</p><button class="btn" data-act="checkin">Check in</button>`}</section>
   <button class="card row" data-act="hardDay"><span><b>I\u2019m having a hard day</b><small>Breathe, or talk to someone</small></span>${icon('next')}</button>
-  <section class="card"><h2>Three good things</h2>${[0, 1, 2].map((i) => h`<input class="line" data-grateful="${i}" aria-label="Good thing ${i + 1}" placeholder="${['Something small', 'Someone', 'Something about you'][i]}" value="${d.gratitude?.[i] || ''}">`)}</section>
+  <section class="card written"><h2>Three good things</h2>${[0, 1, 2].map((i) => h`<input class="line" data-grateful="${i}" aria-label="Good thing ${i + 1}" placeholder="${['Something small', 'Someone', 'Something about you'][i]}" value="${d.gratitude?.[i] || ''}">`)}</section>
   <section class="card"><h2>Your last 14 days</h2><div class="strip">${strip.map((k) => { const s = state.days[k]?.checkin?.score; return h`<button class="s${s || 0}" data-act="pickDay" data-day="${k}" aria-label="${nice(k)}: ${FACES[s] || 'no check-in'}">${L.fromKey(k).getDate()}</button>`; })}</div><p class="key"><span>Hard day</span><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="s5"></i><span>Great day</span></p></section>
   ${past.length > 0 && h`<section class="card"><h2>Looking back</h2><ul class="list">${past.map((k) => h`<li><button class="tx" data-act="pickDay" data-day="${k}"><span><b>${nice(k)}</b><small>${(state.days[k].journal || FACES[state.days[k].checkin?.score] || '').slice(0, 70)}</small></span>${icon('next')}</button></li>`)}</ul></section>`}</div>`;
 }
@@ -350,23 +347,26 @@ function assistant() {
 }
 
 // ---------- Settings ----------
+const openParts = new Set();
 function settingsView() {
   const s = state.settings;
   const last = state.helper?.last && new Date(state.helper.last);
   const old = state.helper && !(state.helper.version >= 2);
-  return h`<header class="top"><button class="round" data-go="today" aria-label="Back to today">${icon('back')}</button><h1>Settings</h1></header>
-  <section class="card"><h2>About you</h2><form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form></section>
-  <section class="card"><h2>Money month</h2><form data-form="payday">${field('My month starts on day', 'payday', payday(), 'type="number" min="1" max="31" inputmode="numeric" required')}<p class="muted">Now: ${nice(thisMonth(), { month: 'long' })} is ${rangeText(thisMonth())}, for salary, spending and savings.</p><button class="btn small">Save</button></form></section>
-  <section class="card"><h2>Reminders</h2><p>${push.isOn() ? 'On for this device.' : 'Off for this device. Turn them on for each phone that should remind you.'}</p>
+  const part = (name, status, body) => h`<details class="card fold" data-fold="${name}" ${openParts.has(name) ? h`open` : ''}><summary><span><b>${name}</b><small>${status}</small></span>${icon('next')}</summary><div>${body}</div></details>`;
+  return h`<header class="who"><i class="face">${(s.name || state.user.email)[0].toUpperCase()}</i><div><h1>${s.name || 'Hello'}</h1><small>${state.user.email}</small></div></header>
+  ${lookPicker()}
+  ${part('About you', s.name || 'Add your name', h`<form data-form="name">${field('What should Hali call you?', 'name', s.name || '', 'maxlength="40"')}${field('Your full name, as your banks write it', 'own', (s.ownNames || []).join(', '), 'maxlength="120"')}<p class="muted">Your full name helps Hali spot transfers between your own accounts.</p><button class="btn small">Save</button></form>`)}
+  ${part('Reminders', push.isOn() ? 'On for this device' : 'Off for this device', h`<p>${push.isOn() ? 'Hali will nudge you on this device.' : 'Turn them on for each phone that should remind you.'}</p>
     ${push.isOn() && (!last || old) && h`<p class="error">${old ? 'One more step: copy the new helper below and paste it over the old one.' : 'One more step: set up the helper below. It sends the reminders.'}</p>`}
     ${push.isOn() && h`<form data-form="first">${field('First reminder of the day', 'first', state.push?.first || '06:00', 'type="time" required')}<p class="muted">Then every 4 hours until you\u2019re done: ${slotsFrom(state.push?.first).map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join(', ')}. Silent from 11 p.m.</p><button class="btn small">Save</button></form>`}
-    <button class="btn small ${push.isOn() ? 'quiet' : ''}" data-act="${push.isOn() ? 'pushOff' : 'pushOn'}">${push.isOn() ? 'Turn off on this device' : 'Turn on reminders'}</button></section>
-  <section class="card"><h2>Hali\u2019s helper</h2><p>It reads your bank alert emails and sends your reminders. ${last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not connected yet. The helper runs in your own Google account.'}</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p></section>
-  <section class="card"><h2>Voice key</h2><p>${s.groqKey ? 'Your Groq key is saved.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form></section>
-  <section class="card"><h2>Journal PIN</h2><p>${s.pin ? 'Your journal is locked with a PIN.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button></section>
-  <section class="card"><h2>People I trust</h2>${s.people?.length ? h`<ul class="list">${s.people.map((p, i) => h`<li class="between"><span><b>${p.name}</b><small>${p.phone}</small></span><button class="link" data-act="removePerson" data-i="${i}">Remove</button></li>`)}</ul>` : h`<p>They appear on your hard day page.</p>`}<button class="link" data-act="addPerson">Add someone</button></section>
-  <section class="card"><h2>Starter file</h2><p>Load the budget, savings goals and habits Claude prepared for you. Loading it again won\u2019t repeat anything.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label></section>
-  <section class="card"><p>Signed in as ${state.user.email}</p><button class="link" data-act="signOut">Sign out</button></section>`;
+    <button class="btn small ${push.isOn() ? 'quiet' : ''}" data-act="${push.isOn() ? 'pushOff' : 'pushOn'}">${push.isOn() ? 'Turn off on this device' : 'Turn on reminders'}</button>`)}
+  ${part('Bank emails and helper', state.helper?.problem ? 'Needs your attention' : last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not connected yet', h`<p>The helper reads your bank alert emails and sends your reminders. It runs in your own Google account.</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your Hali. Paste it only into your own Google Apps Script. Never send it to anyone.</p>`)}
+  ${part('Money month', `Starts on day ${payday()}`, h`<form data-form="payday">${field('My month starts on day', 'payday', payday(), 'type="number" min="1" max="31" inputmode="numeric" required')}<p class="muted">Now: ${nice(thisMonth(), { month: 'long' })} is ${rangeText(thisMonth())}, for salary, spending and savings.</p><button class="btn small">Save</button></form>`)}
+  ${part('Voice key', s.groqKey ? 'Your Groq key is saved' : 'Not added yet', h`<p>${s.groqKey ? 'Paste a new key here if you ever change it.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form>`)}
+  ${part('Journal PIN', s.pin ? 'Your journal is locked' : 'No PIN yet', h`<p>${s.pin ? 'Only you can open your journal and check-ins.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button>`)}
+  ${part('People I trust', s.people?.length ? s.people.map((p) => p.name).join(', ') : 'Nobody added yet', h`${s.people?.length ? h`<ul class="list">${s.people.map((p, i) => h`<li class="between"><span><b>${p.name}</b><small>${p.phone}</small></span><button class="link" data-act="removePerson" data-i="${i}">Remove</button></li>`)}</ul>` : h`<p>They appear on your hard day page.</p>`}<button class="link" data-act="addPerson">Add someone</button>`)}
+  ${part('Starter file', 'Budget, goals and habits from Claude', h`<p>Load the budget, savings goals and habits Claude prepared for you. Loading it again won\u2019t repeat anything.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label>`)}
+  <button class="btn quiet" data-act="signOut">Sign out</button>`;
 }
 function pinSheet() {
   need(!mindLocked(), 'Unlock your journal first, then change the PIN.');
@@ -393,6 +393,7 @@ async function loadStarter(file) {
 
 const actions = {
   ...P.planActions,
+  look: (e) => { db.save('settings', 'main', { look: changeLook(e.name, e.value) }); render(true); },
   pushOn: async () => { try { await push.turnOn(); render(true); toast('Reminders are on for this device.'); } catch (err) { fail(err.message); } },
   pushOff: async () => { await push.turnOff(); render(true); toast('Reminders are off for this device.'); },
   addTx: () => txSheet(), editTx: (e) => txSheet(e.id), sort: (e) => sortSheet(e.id), sortTransfer: (e) => {
@@ -404,11 +405,11 @@ const actions = {
   month: (e) => { picked = L.addMonths(shown(), Number(e.by)); render(true); }, week: (e) => { week = L.addDays(week, Number(e.by)); render(true); },
   editBudget: budgetSheet, copyBudget: () => { db.replace('budgets', shown(), { items: budgetItems(L.addMonths(shown(), -1)).filter((b) => !b.once) }); toast('Copied, without the one-time items.'); },
   goal: (e) => goalSheet(e.id), saveMoney: saveSheet, sub: (e) => subSheet(e.id), recapNow: () => { week = today(); go('recap'); },
-  checkin: checkinSheet, goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
+  checkin: checkinSheet, goCheckin: () => (mindLocked() ? go('mind') : checkinSheet()), goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
   pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
   setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
   removePerson: (e) => db.save('settings', 'main', { people: state.settings.people.filter((_, i) => i !== Number(e.i)) }),
-  forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to Hali. Your PIN will be removed and you can choose a new one in Settings.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
+  forgotPin: () => sheet('Forgot your PIN?', h`<p>Type the password you use to sign in to Hali. Your PIN will be removed and you can choose a new one on your page.</p>${field('Password', 'password', '', 'type="password" autocomplete="current-password" required')}<button class="btn wide">Remove PIN</button>`, async (f) => {
     try { await db.confirmPassword(f.get('password')); } catch { throw new Error('That password is not right, or there is no internet.'); }
     db.save('settings', 'main', { pin: null });
   }),
@@ -450,14 +451,16 @@ const signView = () => h`<section class="sign"><div class="mark"><h1>Hali</h1>${
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
-const pages = { today: todayView, money: moneyView, recap: recapView, mind: mindView, settings: settingsView, plan: P.planView, note: P.noteView };
-const TAB = { recap: 'money', note: 'plan', settings: 'today' };
+const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindView, me: settingsView, plan: P.planView, note: P.noteView };
+const TAB = { recap: 'money' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
   const typing = view.contains(document.activeElement) && document.activeElement.matches('input:not([type=file]),textarea');
-  if (!force && (typing || voice.busy() || journalDraft || P.hasDraft() || P.isWorking())) { pending = true; return; }
+  if (!force && (typing || voice.busy() || journalDraft || P.hasDraft())) { pending = true; return; }
   pending = false;
   const signedIn = Boolean(state.user);
+  if (signedIn && state.settings.look) applyLook(state.settings.look);
+  $('#face').textContent = (state.settings.name || state.user?.email || 'H')[0].toUpperCase();
   document.body.classList.toggle('out', !signedIn);
   document.body.classList.toggle('journal', signedIn && state.loaded && (page === 'note' || (page === 'mind' && !mindLocked())));
   view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening Hali</p>` : pages[page]()).toString();
@@ -467,7 +470,7 @@ function render(force = false) {
   if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
 }
 function go(to) {
-  if (voice.busy() || P.isWorking()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, Hali is still writing that down.');
+  if (voice.busy()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, Hali is still writing that down.');
   flushJournal(); P.flushNote(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0);
 }
 P.init({ go, render });
@@ -475,8 +478,10 @@ P.init({ go, render });
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-go],[data-act]');
   if (!el || el.closest('dialog')) return;
+  if (menu.matches(':popover-open')) menu.hidePopover();
   if (el.dataset.go) go(el.dataset.go); else actions[el.dataset.act](el.dataset);
 });
+view.addEventListener('toggle', (e) => { const name = e.target.dataset.fold; if (name) openParts[e.target.open ? 'add' : 'delete'](name); }, true);
 document.addEventListener('submit', async (e) => {
   const name = e.target.dataset.form;
   if (!name) return;
@@ -493,7 +498,7 @@ view.addEventListener('input', (e) => {
 view.addEventListener('change', (e) => { if (e.target.id === 'starter' && e.target.files[0]) loadStarter(e.target.files[0]); });
 view.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 200));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && !P.isWorking() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
+  if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
 });
 $('#tell').addEventListener('click', assistant);
 
@@ -518,9 +523,10 @@ function follow() {
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { link = e.data?.link || ''; follow(); });
 
-db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; openParts.clear(); P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
   console.error(err);
   if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
 });
+applyLook();
 render(true);
 if ('serviceWorker' in navigator && !__EMULATOR__) navigator.serviceWorker.register('sw.js');

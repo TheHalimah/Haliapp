@@ -63,9 +63,9 @@ await step('bank email helper', async () => {
   assert.equal(await page.locator('.sort', { hasText: 'MAMA PUT' }).count(), 0, 'a second check must not undo sorting');
   await settings(); await sees('Connected. Last checked');
 });
-await step('weekly recap', async () => { await tab('money'); await page.click('[data-act=recapNow]'); await sees('Where it went'); await sees('₦52,500.50'); await shot('6-recap'); });
+await step('weekly recap', async () => { await tab('money'); await page.click('main [data-act=recapNow]'); await sees('Where it went'); await sees('₦52,500.50'); await shot('6-recap'); });
 await step('check-in and journal', async () => {
-  await tab('today'); await page.click('[data-act=checkin]'); await page.click('dialog .wide'); await sees('Please choose how today was');
+  await tab('today'); await page.click('main [data-act=checkin]'); await page.click('dialog .wide'); await sees('Please choose how today was');
   await page.locator('input[name=score][value="4"]').check({ force: true }); await page.locator('input[value=Grateful]').check({ force: true }); await page.locator('input[name=rest][value="3"]').check({ force: true });
   await shot('7-check-in'); await page.click('dialog .wide');
   await tab('mind'); await page.locator('.felt', { hasText: 'Grateful' }).waitFor();
@@ -73,9 +73,9 @@ await step('check-in and journal', async () => {
   await page.reload(); await sees('Good'); await tab('mind'); assert.equal(await page.inputValue('#journal'), 'A quiet day.'); assert.equal(await page.inputValue('[data-grateful="0"]'), 'Rain');
   await shot('8-mind');
 });
-await step('hard day page', async () => { await page.click('[data-act=hardDay]'); await sees('Lagos Lifeline'); await shot('9-hard-day'); await page.keyboard.press('Escape'); });
+await step('hard day page', async () => { await page.click('main [data-act=hardDay]'); await sees('Lagos Lifeline'); await shot('9-hard-day'); await page.keyboard.press('Escape'); });
 await step('voice assistant', async () => {
-  await page.click('#tell'); await page.click('#talk'); await sees('Groq key in Settings'); await page.keyboard.press('Escape');
+  await page.click('#tell'); await page.click('#talk'); await sees('Groq key on your page'); await page.keyboard.press('Escape');
   await settings(); await page.fill('[name=key]', 'gsk_' + 'a'.repeat(40)); await page.locator('[data-form=key] button').click(); await sees('Voice is on');
   groq.answer = { items: [{ type: 'spend', amount: 5000, what: 'Fuel', category: 'Transport' }, { type: 'checkin', stress: 4, moods: ['Overwhelmed'] }, { type: 'task', text: 'Call Mum', due: dayKey() }, { type: 'journal', text: 'Today was stressful.' }] };
   await page.click('#tell'); await page.click('#talk'); await sees('Tap to stop'); await page.waitForTimeout(1200); await page.click('#talk');
@@ -100,12 +100,21 @@ await step('another account sees nothing', async () => {
 await step('the money month starts on payday', async () => {
   const at = async (day) => { await page.clock.setFixedTime(Date.parse(`${day}T12:00:00+01:00`)); };
   const add = async (kind, amount, who, cat, day) => { await page.click('[data-act=addTx]'); await page.locator('dialog .switch label', { hasText: kind }).click(); await page.fill('[name=amount]', amount); await page.fill('[name=who]', who); await page.selectOption('[name=cat]', cat); await page.fill('[name=date]', day); await page.click('dialog .wide'); await page.locator('dialog').waitFor({ state: 'detached' }); };
-  await at('2027-03-24'); await page.reload(); await sees('Spent in March'); await tab('money'); await sees('25 Feb to 24 Mar');
-  await at('2027-03-25'); await page.reload(); await sees('Spent in April'); await tab('money'); await sees('25 Mar to 24 Apr');
+  await at('2027-03-24'); await page.reload(); await sees('Good'); await tab('money'); await sees('Spent in March'); await sees('25 Feb to 24 Mar');
+  await at('2027-03-25'); await page.reload(); await sees('Good'); await tab('money'); await sees('Spent in April'); await sees('25 Mar to 24 Apr');
   await add('Money in', '300k', 'Blue Sky', 'Salary', '2027-03-25'); await add('Money out', '7k', 'Market', 'Groceries', '2027-04-24');
   await sees('April 2027'); await sees('₦300,000'); await sees('₦7,000'); await shot('14-payday');
   await add('Money out', '900', 'Taxi', 'Transport', '2027-03-24'); await sees('March 2027'); assert.equal(await page.getByText('Blue Sky').count(), 0);
   await settings(); await page.fill('[name=payday]', '1'); await page.locator('[data-form=payday] button').click(); await sees('March is 1 Mar to 31 Mar');
+});
+await step('light, dark, colours and handwriting', async () => {
+  const look = () => page.evaluate(() => ({ ...document.documentElement.dataset, bg: getComputedStyle(document.body.parentElement).backgroundColor }));
+  await settings(); const before = await look(); assert.equal(before.mode, 'light');
+  await page.click('[data-name=mode][data-value=dark]'); await page.click('[data-name=colour][data-value=lilac]'); await page.click('[data-name=hand][data-value=quick]');
+  await page.reload(); await sees('Good'); const after = await look();
+  assert.deepEqual([after.mode, after.colour, after.hand], ['dark', 'lilac', 'quick']); assert.notEqual(after.bg, before.bg);
+  await tab('mind'); assert.match(await page.locator('#journal').evaluate((e) => getComputedStyle(e).fontFamily), /Caveat/);
+  await settings(); await page.click('[data-name=mode][data-value=light]');
 });
 await step('laptop size', async () => { await page.setViewportSize({ width: 1280, height: 800 }); await shot('13-laptop'); });
 await finish();

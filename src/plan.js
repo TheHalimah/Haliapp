@@ -1,4 +1,4 @@
-// The Plan page: tasks, habits, meetings, notes and lists.
+// The Plan pages (tasks, habits, notes and lists) and the task and habit cards on Home.
 import * as db from './store.js';
 import { state } from './store.js';
 import { h, $, icon, toast, sheet, field, select, chips, need } from './ui.js';
@@ -39,6 +39,18 @@ export function habitRow(x, day) {
   return h`<li class="habit ${ticked ? 'ticked' : ''}"><i class="dot">${habitIcon(x.name)}</i><button class="name" data-act="habitOpen" ${data}><b>${x.name}</b><small>${progress(x, day)}</small></button>
     ${s.paused ? h`<button class="link" data-act="habitResume" ${data}>Resume</button>`
     : h`${x.every === 'day' && !counting && !ticked && !s.skip && h`<button class="tick no" data-act="habitSkip" ${data} aria-label="${x.name}: not done">${icon('close')}</button>`}<button class="tick" data-act="habitTick" ${data} aria-pressed="${ticked}" aria-label="${x.name}: ${counting && !ticked ? 'add one' : 'done'}">${icon(counting && !ticked ? 'plus' : 'check')}</button>`}</li>`;
+}
+
+// A habit as a small coloured card on Home.
+export function habitCard(x, day) {
+  const s = R.habitOn(x, state.habitlog, day);
+  const counting = x.goal > 1 && x.every === 'day';
+  const ticked = counting ? s.done : s.today > 0;
+  const data = h`data-id="${x.id}" data-day="${day}"`;
+  return h`<li class="habit tile ${ticked ? 'ticked' : ''}"><div class="between">${habitIcon(x.name)}${s.paused ? '' : h`<button class="tick" data-act="habitTick" ${data} aria-pressed="${ticked}" aria-label="${x.name}: ${counting && !ticked ? 'add one' : 'done'}">${icon(counting && !ticked ? 'plus' : 'check')}</button>`}</div>
+    <button class="name" data-act="habitOpen" ${data}><b>${x.name}</b><small>${progress(x, day)}</small></button>
+    ${counting && !s.paused && h`<div class="meter"><i style="width:${Math.min(100, (s.today / x.goal) * 100)}%"></i></div>`}
+    ${s.paused ? h`<button class="link" data-act="habitResume" ${data}>Resume</button>` : x.every === 'day' && !counting && !ticked && !s.skip && h`<button class="link" data-act="habitSkip" ${data}>Not today</button>`}</li>`;
 }
 
 const log = (day, id, data) => db.save('habitlog', day, { [id]: data });
@@ -133,7 +145,11 @@ function habitsPart() {
 }
 
 // ---------- Tasks ----------
-export const taskRow = (t) => h`<li class="habit ${t.open ? '' : 'ticked'}"><button class="tick" data-act="taskTick" data-id="${t.id}" aria-pressed="${!t.open}" aria-label="${t.text}: done">${icon('check')}</button><button class="name" data-act="taskEdit" data-id="${t.id}"><b>${t.text}</b>${(t.due || t.from) && h`<small class="${t.open && t.due && t.due < today() ? 'late' : ''}">${[t.due && soon(t.due), t.time, t.from].filter(Boolean).join(' · ')}</small>`}</button></li>`;
+export const taskRow = (t) => h`<li class="habit ${t.open ? '' : 'ticked'}"><button class="tick" data-act="taskTick" data-id="${t.id}" aria-pressed="${!t.open}" aria-label="${t.text}: done">${icon('check')}</button><button class="name" data-act="taskEdit" data-id="${t.id}"><b>${t.text}</b>${(t.due || t.from) && h`<small class="${isLate(t) ? 'late' : ''}">${[t.due && soon(t.due), t.time, t.from].filter(Boolean).join(' · ')}</small>`}</button></li>`;
+const clock = () => new Date().toTimeString().slice(0, 5);
+export const isLate = (t) => Boolean(t.open && t.due && (t.due < today() || (t.due === today() && t.time && t.time < clock())));
+// A task as its own card on Home. Late ones are red.
+export const taskCard = (t) => h`<li class="habit job ${isLate(t) ? 'overdue' : ''}"><button class="tick" data-act="taskTick" data-id="${t.id}" aria-pressed="false" aria-label="${t.text}: done">${icon('check')}</button><button class="name" data-act="taskEdit" data-id="${t.id}"><b>${t.text}</b><small>${[t.due === today() ? (t.time ? `Today, ${t.time}` : 'Today') : `Was due ${soon(t.due).replace('Yesterday', 'yesterday')}`, t.from].filter(Boolean).join(' · ')}</small></button>${isLate(t) && h`<span class="flag">Late</span>`}</li>`;
 export function taskSheet(id) {
   const t = state.tasks.find((x) => x.id === id) || { due: today() };
   sheet(id ? 'Change task' : 'New task', h`${field('What needs doing?', 'text', t.text || '', 'required maxlength="200"')}
@@ -149,14 +165,14 @@ export function taskSheet(id) {
 export const addTask = (data) => db.add('tasks', { due: '', time: '', ...data, open: true, done: '' });
 function tasksPart() {
   const g = L.groupTasks(state.tasks);
-  const block = (title, list) => list.length > 0 && h`<section class="card"><h2>${title}</h2><ul class="list habits">${list.map(taskRow)}</ul></section>`;
+  const block = (title, list) => list.length > 0 && h`<section class="card ${title === 'Late' ? 'alert' : ''}"><h2>${title}</h2><ul class="list habits">${list.map(taskRow)}</ul></section>`;
   const none = !g.late.length && !g.today.length && !g.soon.length && !g.someday.length;
   return h`<button class="btn" data-act="taskEdit">${icon('plus')}Add a task</button>
     ${none && h`<section class="card"><h2>Nothing waiting</h2><p>Add a task here, or tap the microphone and say \u201cRemind me to call Mum tomorrow at 4\u201d.</p></section>`}
     ${block('Late', g.late)}${block('Today', g.today)}${block('Coming up', g.soon)}${block('No rush', g.someday)}${block('Done this week', g.done)}`;
 }
 
-// ---------- Notes, lists and meetings ----------
+// ---------- Notes and lists ----------
 let timer;
 let draft = null;
 export const hasDraft = () => Boolean(draft);
@@ -179,21 +195,17 @@ function edit(data, now = false) {
   clearTimeout(timer);
   if (now) flushNote(); else timer = setTimeout(flushNote, 800);
 }
-const blank = { note: { title: '', body: '' }, list: { title: '', items: [] }, meeting: { title: '', body: '', where: 'Online' } };
-const KIND = { note: 'Note', list: 'List', meeting: 'Meeting' };
+const blank = { note: { title: '', body: '' }, list: { title: '', items: [] } };
+const kindName = (n) => (n.kind === 'list' ? 'List' : 'Note'); // meeting notes from the first version are shown as notes
 export function openNote(id, kind) {
   const found = state.notes.find((n) => n.id === id);
   open = found ? { ...found } : { id: db.newId(), kind, date: today(), ...structuredClone(blank[kind]) };
   go('note');
 }
 
-const noteRow = (n) => h`<li><button class="tx" data-act="noteOpen" data-id="${n.id}"><span><b>${n.title || KIND[n.kind]}</b><small>${n.kind === 'list' ? `${n.items.filter((i) => !i.done).length} left of ${n.items.length}` : n.kind === 'meeting' ? `${nice(n.date)} · ${n.where}` : (n.body || nice(n.date)).slice(0, 60)}</small></span>${icon('next')}</button></li>`;
-function meetingsPart() {
-  const list = state.notes.filter((n) => n.kind === 'meeting').sort((a, b) => b.date.localeCompare(a.date) || b.changed - a.changed);
-  return h`<button class="btn" data-act="noteNew" data-kind="meeting">${icon('plus')}New meeting</button><section class="card">${list.length ? h`<ul class="list">${list.map(noteRow)}</ul>` : h`<h2>No meetings yet</h2><p>Record or type during a meeting. Hali writes a short summary and turns the action points into tasks.</p>`}</section>`;
-}
+const noteRow = (n) => h`<li><button class="tx" data-act="noteOpen" data-id="${n.id}"><span><b>${n.title || kindName(n)}</b><small>${n.kind === 'list' ? `${n.items.filter((i) => !i.done).length} left of ${n.items.length}` : (n.body || nice(n.date)).slice(0, 60)}</small></span>${icon('next')}</button></li>`;
 function notesPart() {
-  const of = (kind) => state.notes.filter((n) => n.kind === kind);
+  const of = (kind) => state.notes.filter((n) => (n.kind === 'list') === (kind === 'list'));
   return h`<div class="actions"><button class="btn" data-act="noteNew" data-kind="note">${icon('plus')}New note</button><button class="btn quiet" data-act="noteNew" data-kind="list">${icon('plus')}New list</button></div>
     ${of('list').length > 0 && h`<section class="card"><h2>Lists</h2><ul class="list">${of('list').map(noteRow)}</ul></section>`}
     <section class="card"><h2>Notes</h2>${of('note').length ? h`<ul class="list">${of('note').map(noteRow)}</ul>` : h`<p>Ideas, plans, things you don\u2019t want to forget.</p>`}</section>`;
@@ -206,41 +218,18 @@ export function noteView() {
   if (!open) return planView();
   if (saved && !draft && saved.changed > (open.changed || 0)) open = { ...saved };
   const n = open;
-  const back = { note: 'notes', list: 'notes', meeting: 'meetings' }[n.kind];
-  const waiting = (n.actions || []).filter((a) => !a.added);
-  return h`<div class="page"><nav class="step"><button class="round" data-act="part" data-part="${back}" aria-label="Back">${icon('back')}</button><b>${KIND[n.kind]}, ${nice(n.date)}</b><button class="round" data-act="noteDelete" aria-label="Delete this ${n.kind}">${icon('trash')}</button></nav>
-    <input id="noteTitle" class="big-title" value="${n.title}" maxlength="80" aria-label="Title" placeholder="${{ note: 'Untitled note', list: 'Market list', meeting: 'Who or what is it with?' }[n.kind]}">
-    ${n.kind === 'meeting' && h`<div class="chips">${['Online', 'In person'].map((w) => h`<label><input type="radio" name="where" value="${w}" ${n.where === w ? h`checked` : ''}><span>${w}</span></label>`)}</div>`}
+  return h`<div class="page"><nav class="step"><button class="round" data-act="part" data-part="notes" aria-label="Back">${icon('back')}</button><b>${kindName(n)}, ${nice(n.date)}</b><button class="round" data-act="noteDelete" aria-label="Delete this ${kindName(n).toLowerCase()}">${icon('trash')}</button></nav>
+    <input id="noteTitle" class="big-title" value="${n.title}" maxlength="80" aria-label="Title" placeholder="${n.kind === 'list' ? 'Market list' : 'Untitled note'}">
     ${n.kind === 'list' ? h`<ul class="list habits">${n.items.map((i, k) => [i, k]).sort((a, b) => Boolean(a[0].done) - Boolean(b[0].done)).map(([i, k]) => listItem(i, k))}</ul><form class="addline" data-form="item"><input name="t" aria-label="Add an item" placeholder="Add an item" autocomplete="off" maxlength="200"><button class="btn" aria-label="Add">${icon('plus')}</button></form>
       <div class="actions">${n.items.some((i) => i.done) && h`<button class="btn quiet" data-act="itemsClear">Remove ticked items</button>`}<small id="noteSaved" role="status"></small></div>`
-    : h`<textarea id="noteBody" rows="8" aria-label="${KIND[n.kind]}" placeholder="${n.kind === 'meeting' ? 'Record, or type what is being said.' : 'Speak or write.'}">${n.body}</textarea>
-      <div class="actions"><button class="btn mic" id="noteMic">${icon('mic')}<span>${n.kind === 'meeting' ? 'Record' : 'Speak'}</span></button>${n.kind === 'meeting' && h`<button class="btn quiet" id="summarise" data-act="summarise">${n.summary ? 'Summarise again' : 'Write the summary'}</button>`}<small id="noteSaved" role="status"></small></div>
-      ${n.kind === 'meeting' && h`<p class="muted">Ask everyone before you record. For online meetings, use your phone beside the laptop speaker, so both sides are heard.</p>`}`}</div>
-    <div class="below">${n.summary && h`<section><h2>Summary</h2><p>${n.summary}</p>${n.points?.length > 0 && h`<ul class="points">${n.points.map((p) => h`<li>${p}</li>`)}</ul>`}</section>
-      <form class="card" data-form="actions"><h2>Action points</h2>${n.actions?.length ? h`<ul class="list">${n.actions.map((a, i) => h`<li>${a.added ? h`<p class="muted">${a.text} · in your tasks</p>` : h`<label class="check item"><input type="checkbox" name="a" value="${i}" checked><span>${a.text}${a.due && h`<small>${soon(a.due)}</small>`}</span></label>`}</li>`)}</ul>${waiting.length > 0 && h`<button class="btn">Add to my tasks</button>`}` : h`<p>Nobody was given anything to do.</p>`}</form>`}</div>`;
+    : h`<textarea id="noteBody" rows="8" aria-label="Note" placeholder="Speak or write.">${n.body}</textarea>
+      <div class="actions"><button class="btn mic" id="noteMic">${icon('mic')}<span>Speak</span></button><small id="noteSaved" role="status"></small></div>
+      ${n.summary && h`<h2>Summary</h2><p>${n.summary}</p>`}`}</div>`;
 }
 
-async function summarise() {
-  const words = open.body.trim();
-  if (words.length < 20) return fail('Record or type some notes first.');
-  const button = $('#summarise');
-  button.disabled = true;
-  working = true;
-  flushNote();
-  try {
-    const result = await voice.readMeeting(words, open.date, (i, n) => { button.textContent = n > 1 ? `Reading part ${i} of ${n}` : 'Writing the summary'; });
-    need(result.summary, 'There was not enough there to summarise.');
-    // Keep the ones already turned into tasks, so they are never added twice.
-    const kept = (open.actions || []).filter((a) => a.added);
-    edit({ summary: result.summary, points: result.points, actions: [...kept, ...result.actions.filter((a) => !kept.some((k) => k.text === a.text))] }, true);
-  } catch (err) { fail(err.message); } finally { working = false; render(true); }
-}
-let working = false;
-export const isWorking = () => working;
-
-const PARTS = { tasks: ['Tasks', tasksPart], habits: ['Habits', habitsPart], meetings: ['Meetings', meetingsPart], notes: ['Notes', notesPart] };
+const PARTS = { tasks: ['Tasks', tasksPart], habits: ['Habits', habitsPart], notes: ['Notes', notesPart] };
 export function planView() {
-  return h`<header class="top"><h1>Plan</h1></header><nav class="parts" aria-label="Plan">${Object.entries(PARTS).map(([k, [name]]) => h`<button data-act="part" data-part="${k}" aria-pressed="${k === part}">${name}</button>`)}</nav>${PARTS[part][1]()}`;
+  return h`<header class="top"><h1>${PARTS[part][0]}</h1></header><nav class="parts" aria-label="Plan">${Object.entries(PARTS).map(([k, [name]]) => h`<button data-act="part" data-part="${k}" aria-pressed="${k === part}">${name}</button>`)}</nav>${PARTS[part][1]()}`;
 }
 
 // Runs after each drawing of the screen.
@@ -252,7 +241,6 @@ export function noteInput(el) {
   const mark = $('#noteSaved');
   if (el.id === 'noteTitle') edit({ title: el.value.trim() });
   else if (el.id === 'noteBody') edit({ body: el.value });
-  else if (el.name === 'where') edit({ where: el.value });
   else return;
   if (mark) mark.textContent = '';
 }
@@ -281,20 +269,12 @@ export const planActions = {
   habitOpen: (e) => { const s = R.habitOn(state.habits.find((x) => x.id === e.id), state.habitlog, e.day); if (s.paused) resume(e.day); else if (s.done || s.today) { showPart('habits'); go('plan'); } else skipSheet(e.id, e.day); },
   habitEdit: (e) => habitSheet(e.id), habitDay: (e) => { habitDay = L.addDays(habitDay, Number(e.by)); render(true); },
   taskTick: (e) => { const t = state.tasks.find((x) => x.id === e.id); db.save('tasks', e.id, t.open ? { open: false, done: today() } : { open: true, done: '' }); if (t.open) toast('Done. One less thing to carry.'); },
-  taskEdit: (e) => taskSheet(e.id), noteNew: (e) => openNote(null, e.kind), noteOpen: (e) => openNote(e.id), summarise,
-  noteDelete: () => sheet(`Delete this ${open.kind}?`, h`<p>You can\u2019t get it back.</p><button class="btn wide">Delete</button>`, () => { clearTimeout(timer); draft = null; db.remove('notes', open.id); part = open.kind === 'meeting' ? 'meetings' : 'notes'; open = null; go('plan'); }),
+  taskEdit: (e) => taskSheet(e.id), noteNew: (e) => openNote(null, e.kind), noteOpen: (e) => openNote(e.id),
+  noteDelete: () => sheet(`Delete this ${kindName(open).toLowerCase()}?`, h`<p>You can\u2019t get it back.</p><button class="btn wide">Delete</button>`, () => { clearTimeout(timer); draft = null; db.remove('notes', open.id); part = 'notes'; open = null; go('plan'); }),
   itemTick: (e) => { edit({ items: open.items.map((i, n) => (n === Number(e.n) ? { ...i, done: !i.done } : i)) }, true); render(true); },
   itemRemove: (e) => { edit({ items: open.items.filter((_, n) => n !== Number(e.n)) }, true); render(true); },
   itemsClear: () => { edit({ items: open.items.filter((i) => !i.done) }, true); render(true); },
 };
 export const planForms = {
   item: (f) => { const t = f.get('t').trim(); if (!t) return; edit({ items: [...open.items, { t, done: false }] }, true); render(true); $('.addline input')?.focus(); },
-  actions: (f) => {
-    const chosen = f.getAll('a').map(Number);
-    need(chosen.length, 'Nothing is ticked.');
-    db.saveMany(chosen.map((i) => ({ name: 'tasks', data: { text: open.actions[i].text, due: open.actions[i].due || '', time: '', open: true, done: '', from: open.title || 'Meeting' } })));
-    edit({ actions: open.actions.map((a, i) => (chosen.includes(i) ? { ...a, added: true } : a)) }, true);
-    render(true);
-    toast(chosen.length === 1 ? 'Added to your tasks.' : `Added ${chosen.length} to your tasks.`);
-  },
 };

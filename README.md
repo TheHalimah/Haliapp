@@ -1,6 +1,6 @@
 # Hali
 
-A private life app: money, a daily check-in and journal, habits, tasks, meetings, notes, gentle reminders, and a voice assistant.
+A private life app: money, a daily check-in and journal, habits, tasks, notes, gentle reminders, and a voice assistant.
 
 The code here is public. The owner's data is not in it: that lives in a private Firebase
 database that only the signed-in owner can read (`firestore.rules`).

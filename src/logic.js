@@ -203,16 +203,6 @@ export function cleanItems(raw, spendCats, today = dayKey(), habits = []) {
   return out;
 }
 
-// Tidies what the model made of a meeting.
-export function cleanMeeting(raw, today = dayKey()) {
-  const text = (s, n) => String(s ?? '').trim().slice(0, n);
-  const rows = (x) => (Array.isArray(x) ? x : []);
-  return {
-    summary: text(raw?.summary, 3000), points: rows(raw?.points).map((p) => text(p, 400)).filter(Boolean).slice(0, 20),
-    actions: rows(raw?.actions).map((a) => ({ text: text(a?.text, 200), ...cleanWhen(a?.due, '', today) })).filter((a) => a.text).slice(0, 20),
-  };
-}
-
 export const PROMPTS = [
   'What took most of your energy today, and was it worth it?', 'What made you smile today, even for a second?',
   'What are you carrying that isn\u2019t yours to carry?', 'What did you do today that your past self would be proud of?',

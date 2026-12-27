@@ -146,7 +146,6 @@ test('spoken tasks, habits and lists are cleaned', () => {
   const items = L.cleanItems({ items: [{ type: 'task', text: 'Call Mum', due: '2026-12-25', time: '16:00' }, { type: 'task', text: 'x', due: 'soon', time: '25:00' }, { type: 'habit', habit: 'pray', done: false, reason: 'forgot' }, { type: 'habit', habit: 'Fly' },
     { type: 'list', title: 'Market', items: ['Rice', '', 4] }, { type: 'list', items: [] }] }, [], '2026-12-24', [daily]);
   assert.deepEqual(items, [{ type: 'task', text: 'Call Mum', due: '2026-12-25', time: '16:00' }, { type: 'task', text: 'x', due: '', time: '' }, { type: 'habit', date: '2026-12-24', id: 'a', name: 'Pray', done: false, reason: 'Forgot' }, { type: 'list', title: 'Market', items: ['Rice', '4'] }]);
-  assert.deepEqual(L.cleanMeeting({ summary: ' ok ', points: 'no', actions: [{ text: 'Send deck', due: '2026-12-30' }, {}] }, '2026-12-24'), { summary: 'ok', points: [], actions: [{ text: 'Send deck', due: '2026-12-30', time: '' }] });
 });
 test('a sealed reminder opens only with the phone\u2019s own key', () => {
   const phone = crypto.createECDH('prime256v1'); phone.generateKeys();
