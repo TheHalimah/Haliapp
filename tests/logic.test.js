@@ -166,3 +166,29 @@ test('the money month starts on payday', () => {
   assert.deepEqual([L.moneyRange('2027-02', 1), L.moneyMonth('2027-01-04', 5)], [{ from: '2027-02-01', to: '2027-02-28' }, '2026-12']);
   for (const p of [1, 5, 15, 16, 25, 29, 30, 31]) for (let d = '2026-12-01'; d < '2028-03-05'; d = L.addDays(d, 1)) assert.ok(L.moneyMonth(d, p), `${d} with payday ${p}`);
 });
+test('counts typed for socials', () => {
+  assert.deepEqual(['1,250', '1.2k', '0', ''].map(L.parseCount), [1250, 1200, 0, null]);
+  assert.ok(Number.isNaN(L.parseCount('lots')));
+});
+test('content is grouped by day, and spoken content is cleaned', () => {
+  const g = L.groupContent([{ id: 'a', date: '', stage: 'Idea' }, { id: 'b', date: '2026-12-28', stage: 'Filming' }, { id: 'c', date: '2026-12-29', stage: 'Idea' }, { id: 'd', date: '2026-12-30', stage: 'Ready' }, { id: 'e', date: '2026-12-01', stage: 'Posted', posted: '2026-12-02' }], '2026-12-29');
+  assert.deepEqual(Object.values(g).map((x) => x.map((c) => c.id).join()), ['b', 'c', 'd', 'a', 'e']);
+  assert.deepEqual(L.cleanItems({ items: [{ type: 'content', title: 'My first job', kind: 'talking HEAD', when: '2027-01-02' }, { type: 'content', title: 'x', kind: 'dance', when: 'soon' }, { type: 'content' }] }, [], '2026-12-29'),
+    [{ type: 'content', title: 'My first job', kind: 'Talking head', when: '2027-01-02', details: '' }, { type: 'content', title: 'x', kind: 'Other', when: '', details: '' }]);
+});
+test('growth towards the goal', () => {
+  const s = (date, followers) => ({ date, followers });
+  assert.equal(L.growth([], 5000), null);
+  assert.deepEqual(L.growth([s('2026-12-29', 1200)], 5000, '2026-12-29'), { now: 1200, left: 3800, share: 0.24, week: null, month: null, reach: '' });
+  const g = L.growth([s('2026-11-29', 1000), s('2026-12-22', 1200), s('2026-12-29', 1300)], 1600, '2026-12-29');
+  assert.deepEqual([g.week, g.month, g.reach], [100, 300, '2027-01-28']);
+  assert.equal(L.growth([s('2026-12-01', 900), s('2026-12-29', 800)], 1600, '2026-12-29').reach, '');
+  assert.equal(L.growth([s('2026-12-29', 5100)], 5000, '2026-12-29').left, 0);
+  // An old page that hasn't been updated for a week has no change to show.
+  assert.equal(L.growth([s('2026-12-01', 900)], 5000, '2026-12-29').week, null);
+});
+test('best types and the chart axis', () => {
+  const c = (type, v) => ({ type, stage: 'Posted', results: { Views: v } });
+  assert.deepEqual(L.bestTypes([c('Meme', 100), c('Meme', 300), c('B-roll', 900), c('Other', null), { type: 'Meme', stage: 'Idea' }]), [{ type: 'B-roll', posts: 1, average: 900 }, { type: 'Meme', posts: 2, average: 200 }]);
+  for (const [a, b] of [[0, 0], [5, 5], [1200, 1300], [980, 4210], [0, 3]]) { const x = L.niceAxis(a, b); assert.ok(x.low <= a && x.high >= b && x.high > x.low && x.ticks.length >= 2 && x.ticks.length <= 5, `${a} ${b} ${JSON.stringify(x)}`); }
+});

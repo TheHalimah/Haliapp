@@ -14,7 +14,7 @@ if (__EMULATOR__) {
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-const empty = () => ({ user: null, loaded: false, settings: {}, helper: null, tx: [], budgets: {}, goals: [], savings: [], subs: [], days: {}, rules: {}, later: [], habits: [], habitlog: {}, tasks: [], notes: [], push: null });
+const empty = () => ({ user: null, loaded: false, settings: {}, helper: null, tx: [], budgets: {}, goals: [], savings: [], subs: [], days: {}, rules: {}, later: [], habits: [], habitlog: {}, tasks: [], notes: [], content: [], accounts: [], stats: [], push: null });
 export const state = empty();
 let stops = [];
 let notify = () => {};
@@ -53,6 +53,9 @@ function listen() {
   on('habits', col('habits'), (s) => { state.habits = list(s).sort((a, b) => (a.order || 0) - (b.order || 0)); });
   on('habitlog', col('habitlog'), (s) => { state.habitlog = map(s); });
   on('tasks', col('tasks'), (s) => { state.tasks = list(s); });
+  on('content', col('content'), (s) => { state.content = list(s); });
+  on('accounts', col('accounts'), (s) => { state.accounts = list(s).sort((a, b) => (a.order || 0) - (b.order || 0)); });
+  on('stats', col('stats'), (s) => { state.stats = list(s); });
   on('notes', col('notes'), (s) => { state.notes = list(s).sort((a, b) => (b.changed || 0) - (a.changed || 0)); });
 }
 

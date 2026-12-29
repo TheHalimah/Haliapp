@@ -9,6 +9,7 @@ import { makePin, checkPin } from './pin.js';
 import helperSource from './helper.gs';
 import { today, nice, soon, fail } from './shared.js';
 import * as P from './plan.js';
+import * as S from './socials.js';
 import { applyLook, changeLook, lookPicker } from './look.js';
 import * as push from './push.js';
 import { habitOn, slotsFrom } from './reminders.js';
@@ -69,6 +70,7 @@ function homeView() {
   <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
+  ${S.homeContent()}
   ${first && h`<section class="card"><h2>Let\u2019s set up DOAP</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
   ${missed && h`<section class="card alert ask"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
   <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
@@ -285,12 +287,13 @@ function subSheet(id) {
 }
 
 // ---------- Assistant ----------
-const LABEL = { spend: 'Money out', income: 'Money in', saving: 'Savings', checkin: 'Check-in', journal: 'Journal', gratitude: 'Good thing', task: 'Task', habit: 'Habit', list: 'List', note: 'Note' };
+const LABEL = { spend: 'Money out', income: 'Money in', saving: 'Savings', checkin: 'Check-in', journal: 'Journal', gratitude: 'Good thing', task: 'Task', habit: 'Habit', list: 'List', note: 'Note', content: 'Content bank' };
 function describe(i) {
   if (i.type === 'spend' || i.type === 'income') return `${naira(i.amount)}, ${i.who} (${i.cat})${i.date === today() ? '' : `, ${nice(i.date)}`}`;
   if (i.type === 'saving') return `${naira(i.amount)}${state.goals.length ? '' : '. Add a savings goal first'}`;
   if (i.type === 'checkin') return [i.score && FACES[i.score], i.moods.join(', '), i.rest && `rest ${i.rest}/5`, i.stress && `stress ${i.stress}/5`, i.energy && `energy ${i.energy}/5`].filter(Boolean).join(' · ');
   if (i.type === 'task') return [i.text, i.due && soon(i.due), i.time].filter(Boolean).join(' · ');
+  if (i.type === 'content') return [i.title, i.kind, i.when && soon(i.when)].filter(Boolean).join(' · ');
   if (i.type === 'habit') return `${i.name}: ${i.done ? (i.count ? i.count.toLocaleString('en-NG') : 'done') : `not done (${i.reason.toLowerCase()})`}${i.date === today() ? '' : `, ${nice(i.date)}`}`;
   if (i.type === 'list') return `${i.title}: ${i.items.join(', ')}`;
   if (i.type === 'note') return i.title ? `${i.title}. ${i.text}` : i.text;
@@ -304,6 +307,7 @@ function saveItems(items) {
     if (i.type === 'spend' || i.type === 'income') db.add('tx', { dir: i.type === 'spend' ? 'out' : 'in', amount: i.amount, date: i.date, who: i.who, cat: i.cat, time: '', source: 'voice' });
     if (i.type === 'saving' && state.goals.length) recordSaving(i.amount, i.date);
     P.saveSpoken(i);
+    if (i.type === 'content') S.addContent({ title: i.title, type: i.kind, date: i.when, details: i.details });
     if (i.type === 'journal') day(i.date).journal = [day(i.date).journal ?? old.journal, i.text].filter(Boolean).join('\n\n');
     if (i.type === 'gratitude') day(i.date).gratitude = [...(day(i.date).gratitude ?? old.gratitude ?? []).filter(Boolean), i.text];
     if (i.type === 'checkin') {
@@ -393,7 +397,7 @@ async function loadStarter(file) {
 }
 
 const actions = {
-  ...P.planActions,
+  ...P.planActions, ...S.socialActions,
   look: (e) => { db.save('settings', 'main', { look: changeLook(e.name, e.value) }); render(true); },
   pushOn: async () => { try { await push.turnOn(); render(true); toast('Reminders are on for this device.'); } catch (err) { fail(err.message); } },
   pushOff: async () => { await push.turnOff(); render(true); toast('Reminders are off for this device.'); },
@@ -452,7 +456,7 @@ const signView = () => h`<section class="sign"><div class="mark"><h1>DOAP</h1>${
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
-const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindView, me: settingsView, plan: P.planView, note: P.noteView };
+const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindView, me: settingsView, social: S.socialView, plan: P.planView, note: P.noteView };
 const TAB = { recap: 'money' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
@@ -468,6 +472,7 @@ function render(force = false) {
   document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (TAB[page] || page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const speak = $('#speak');
   P.wireNote();
+  S.wireSocials();
   if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
 }
 function go(to) {
@@ -475,6 +480,7 @@ function go(to) {
   flushJournal(); P.flushNote(); page = to; if (to === 'mind') mindDay = today(); render(true); window.scrollTo(0, 0);
 }
 P.init({ go, render });
+S.init({ go, render });
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-go],[data-act]');
@@ -526,7 +532,7 @@ function follow() {
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { link = e.data?.link || ''; follow(); });
 
-db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; openParts.clear(); P.resetPlan(); render(true); } else { render(); follow(); } }, (err) => {
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; openParts.clear(); P.resetPlan(); S.resetSocials(); render(true); } else { render(); follow(); } }, (err) => {
   console.error(err);
   if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
 });

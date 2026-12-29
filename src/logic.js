@@ -163,6 +163,56 @@ export function groupTasks(tasks, today = dayKey()) {
     done: tasks.filter((t) => !t.open && t.done >= addDays(today, -7)).sort((a, b) => b.done.localeCompare(a.done)).slice(0, 10),
   };
 }
+
+// ---------- Socials ----------
+export const CONTENT_TYPES = ['Storytelling', 'B-roll', 'Talking head', 'Meme', 'Text overlay video', 'Carousel', 'Other'];
+export const STAGES = ['Idea', 'Filming', 'Editing', 'Ready', 'Posted'];
+export const RESULTS = ['Views', 'Likes', 'Comments', 'Saves'];
+// "1,250" or "1.2k" as a whole number, null when empty, NaN when it isn't a number.
+export function parseCount(text) {
+  const t = String(text ?? '').trim();
+  if (!t) return null;
+  const m = /^(\d[\d,]*(?:\.\d+)?)\s*(k|m)?$/i.exec(t);
+  return m ? Math.round(Number(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1)) : NaN;
+}
+export function groupContent(list, today = dayKey()) {
+  const open = list.filter((c) => c.stage !== 'Posted').sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.made || 0) - (b.made || 0));
+  return {
+    late: open.filter((c) => c.date && c.date < today), today: open.filter((c) => c.date === today), soon: open.filter((c) => c.date > today), ideas: open.filter((c) => !c.date),
+    posted: list.filter((c) => c.stage === 'Posted').sort((a, b) => (b.posted || '').localeCompare(a.posted || '')),
+  };
+}
+// Where a page stands. `stats` is oldest first. A change over 7 or 30 days is measured from the
+// last update at least that old, and is null when there isn't one.
+export function growth(stats, goal, today = dayKey()) {
+  const last = stats[stats.length - 1];
+  if (!last) return null;
+  const since = (days) => { const old = stats.filter((s) => s.date <= addDays(today, -days)).pop(); return old && old !== last ? last.followers - old.followers : null; };
+  const out = { now: last.followers, left: Math.max(0, goal - last.followers), share: Math.min(1, last.followers / goal), week: since(7), month: since(30), reach: '' };
+  // The pace comes from the last 60 days, and needs two weeks of numbers to mean anything.
+  const base = stats.find((s) => s.date >= addDays(last.date, -60));
+  const days = Math.round((fromKey(last.date) - fromKey(base.date)) / 864e5);
+  const pace = days >= 14 ? (last.followers - base.followers) / days : 0;
+  if (out.left && pace > 0 && out.left / pace < 1500) out.reach = addDays(last.date, Math.ceil(out.left / pace));
+  return out;
+}
+export function bestTypes(list) {
+  const by = {};
+  list.forEach((c) => { if (c.stage === 'Posted' && c.results?.Views != null) (by[c.type] ||= []).push(c.results.Views); });
+  return Object.entries(by).map(([type, v]) => ({ type, posts: v.length, average: Math.round(v.reduce((a, b) => a + b, 0) / v.length) })).sort((a, b) => b.average - a.average);
+}
+// Round numbers for the side of the chart, a little beyond the lowest and highest value.
+export function niceAxis(min, max) {
+  const raw = Math.max(1, (max - min) / 2 || max / 10);
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].find((n) => n * p >= raw) * p;
+  const low = Math.max(0, Math.floor(min / step) * step);
+  const high = Math.max(low + step, Math.ceil(max / step) * step);
+  const ticks = [];
+  for (let v = low; v <= high; v += step) ticks.push(v);
+  return { low, high, ticks };
+}
+
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const cleanWhen = (due, time, today = dayKey()) => { const t = TIME.test(time || '') ? time : ''; return { due: isDay(due) ? due : t ? today : '', time: t }; };
 
@@ -191,6 +241,8 @@ export function cleanItems(raw, spendCats, today = dayKey(), habits = []) {
       const amount = Number.isInteger(it.count) && it.count > 0 ? it.count : 0;
       const reason = REASONS.find((r) => r.toLowerCase() === text(it.reason).toLowerCase()) || 'Other';
       out.push({ type: 'habit', date, id: habit.id, name: habit.name, done: it.done !== false, ...(it.done === false ? { reason } : { count: amount }) });
+    } else if (it?.type === 'content' && text(it.title)) {
+      out.push({ type: 'content', title: text(it.title).slice(0, 120), kind: CONTENT_TYPES.find((k) => k.toLowerCase() === text(it.kind).toLowerCase()) || 'Other', when: isDay(it.when) ? it.when : '', details: text(it.details) });
     } else if (it?.type === 'list') {
       const items = (Array.isArray(it.items) ? it.items : []).map((x) => text(x).slice(0, 200)).filter(Boolean).slice(0, 60);
       if (items.length) out.push({ type: 'list', title: text(it.title).slice(0, 80) || 'List', items });

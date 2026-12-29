@@ -63,6 +63,15 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .tiles.two .tile { gap: 4px; padding: 18px 16px; } .tiles.two .icon { width: 26px; height: 26px; margin-bottom: 8px; } .tile b { font-weight: 600; line-height: 1.3; }
 .tile.habit { align-items: stretch; } .tile .name { flex: 1; justify-content: flex-start; } .tile .tick { background: var(--card); } .tile.ticked .tick { background: var(--fill); } .tile .meter { width: 100%; background: var(--card); margin: 0 0 4px; } .tile .meter i { background: #e6ae3c; } .tile .link { min-height: 44px; margin-bottom: -10px; } .habits + .btn { margin-top: 12px; }
 
+/* Socials */
+.parts.halves { grid-template-columns: 1fr 1fr; } .jobs + .link { margin-top: 6px; } .job .dot { background: var(--one); } .overdue .dot { background: var(--card); color: var(--red); } .linkish { color: var(--link); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.filter { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 2px 20px; scrollbar-width: none; } .filter button { flex: none; min-height: 44px; padding: 8px 16px; border-radius: 99px; background: var(--raise); font-weight: 500; font-size: 15px; } .filter [aria-pressed=true] { background: var(--fill); color: var(--on); font-weight: 600; }
+.grow { background: var(--hello); border-radius: 28px; padding: 20px 22px; } .grow p { margin: 0; } .grow small { color: var(--ink); } .grow .meter { height: 12px; background: var(--card); margin: 14px 0 4px; } .grow .meter i { background: #e6ae3c; } .grow a.link { text-decoration: none; padding: 0 4px; }
+.chart { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin-top: 14px; touch-action: pan-y; } .chart .tip { grid-column: 1 / -1; grid-row: 1; margin: 0 0 14px; color: var(--soft); } .tip b { color: var(--ink); font-size: 18px; }
+.axis { position: relative; min-width: 42px; } .axis span { position: absolute; right: 0; translate: 0 -50%; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; } .plot { position: relative; height: 150px; margin-right: 8px; } .plot svg { width: 100%; height: 100%; display: block; overflow: visible; } .plot polyline { fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.plot hr { position: absolute; inset: auto 0; margin: 0; border: 0; border-top: 1px solid var(--raise); } .plot i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 2px var(--card); translate: -50% -50%; } .plot u { position: absolute; inset: 0 auto; border-left: 1px solid var(--edge); } .plot u[hidden] { display: none; }
+.ends { grid-column: 2; display: flex; justify-content: space-between; margin: 10px 8px 0 0; }
+
 /* Rows and cards */
 .top, .between, .row, .step { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .step b { text-align: center; } .step small { display: block; font-weight: 400; }
