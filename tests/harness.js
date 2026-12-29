@@ -41,18 +41,22 @@ export async function open(port) {
 }
 
 // Runs the copied helper the way Google Apps Script would. `clock.now` can be moved.
-export function helperBox(source, mail, clock = { now: null }) {
+export function helperBox(source, mail, clock = { now: null }, groq = null) {
   const props = {};
+  const cache = {};
   const calls = [];
   const pushes = [];
   const RealDate = Date;
   class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(FakeDate.now()); } static now() { return clock.now ?? RealDate.now(); } }
-  const box = { Date: FakeDate, console: { log() {} }, ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) },
-    Utilities: { DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), computeDigest: (_, s) => [...crypto.createHash('sha256').update(s).digest()].map((b) => (b > 127 ? b - 256 : b)),
+  const box = { Date: FakeDate, console: { log() {}, error() {} }, ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) }, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
+    Utilities: { base64Decode: (s) => [...Buffer.from(s, 'base64')], newBlob: (bytes, type, name) => ({ bytes, type, name }), DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), computeDigest: (_, s) => [...crypto.createHash('sha256').update(s).digest()].map((b) => (b > 127 ? b - 256 : b)),
       formatDate: (d, tz) => new Intl.DateTimeFormat('sv-SE', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteAllProperties: () => Object.keys(props).forEach((k) => delete props[k]) }) },
     GmailApp: { search: () => [1], getMessagesForThreads: () => [mail] },
     UrlFetchApp: { fetch: (url, o) => {
+      if (groq && url.startsWith('https://api.groq.com/')) { const [code, json] = groq(url, o); return { getResponseCode: () => code, getContentText: () => JSON.stringify(json) }; }
       if (url.startsWith('https://push.example/')) { pushes.push({ url, headers: o.headers, body: Buffer.from(o.payload) }); return { getResponseCode: () => (url.endsWith('gone') ? 410 : 201), getContentText: () => '' }; }
       const to = url.replace('https://securetoken.googleapis.com', 'http://127.0.0.1:9099/securetoken.googleapis.com').replace('https://firestore.googleapis.com', 'http://127.0.0.1:8080');
       const body = typeof o.payload === 'string' ? o.payload : o.payload && new URLSearchParams(o.payload).toString();
