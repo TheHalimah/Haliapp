@@ -7,6 +7,7 @@ database that only the signed-in owner can read (`firestore.rules`).
 
 - `src/` the app. `alerts.js` reads bank emails, `logic.js` holds the calculations, `reminders.js` decides what to remind about and when, `webpush.js` encrypts reminders for the phone, and `helper.gs` is the Google Apps Script that the app hands to its owner.
 - `src/socials.js` is the content bank and the growth page.
+- `src/friends.js` and `src/relay.gs` let invited friends use voice through the owner's Groq key. The relay runs in the owner's Google account, so the key never reaches a friend's browser.
 - `docs/` the built app, served by GitHub Pages. Do not edit it by hand.
 - `npm run build` rebuilds `docs/`. `npm test` runs the calculation tests. `tests/app.test.js` explains how to run the browser tests; `tests/plan.test.js` covers habits, tasks, notes and reminders.
 

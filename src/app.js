@@ -13,6 +13,7 @@ import * as S from './socials.js';
 import { applyLook, changeLook, lookPicker } from './look.js';
 import { writerBar, mountWriter, addWords, isPicking, usesEditor } from './writer.js';
 import * as push from './push.js';
+import { friendsStatus, friendsBody, friendActions, friendForms, acceptInvite } from './friends.js';
 import { habitOn, slotsFrom } from './reminders.js';
 
 const view = $('#view');
@@ -72,7 +73,7 @@ function homeView() {
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
   ${S.homeContent()}
-  ${first && h`<section class="card"><h2>Let\u2019s set up DOAP</h2><p>Add your budget, goals and habits, connect your bank emails, and add your voice key. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
+  ${first && h`<section class="card"><h2>Let\u2019s set up DOAP</h2><p>Add your budget, goals and habits, connect your bank emails, and turn on voice. All of it is on your page.</p><button class="btn" data-go="me">Open my page</button></section>`}
   ${missed && h`<section class="card alert ask"><h2>${missed.name}, yesterday?</h2><p>You didn\u2019t tell me how it went.</p><div class="actions"><button class="btn small" data-act="habitTick" data-id="${missed.id}" data-day="${before}">I did it</button><button class="btn small quiet" data-act="habitSkip" data-id="${missed.id}" data-day="${before}">I didn\u2019t</button></div></section>`}
   <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
     ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>DOAP will remind you gently</small></span></button>`}</section>
@@ -372,7 +373,8 @@ function settingsView() {
     <button class="btn small ${push.isOn() ? 'quiet' : ''}" data-act="${push.isOn() ? 'pushOff' : 'pushOn'}">${push.isOn() ? 'Turn off on this device' : 'Turn on reminders'}</button>`)}
   ${part('Bank emails and helper', state.helper?.problem ? 'Needs your attention' : last ? `Connected. Last checked ${last.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not connected yet', h`<p>The helper reads your bank alert emails and sends your reminders. It runs in your own Google account.</p>${state.helper?.problem && h`<p class="error">${state.helper.problem}</p>`}<button class="btn small ${last ? 'quiet' : ''}" data-act="copyHelper">Copy the helper</button><p class="muted">The copied text contains a private key to your DOAP. Paste it only into your own Google Apps Script. Never send it to anyone.</p>`)}
   ${part('Money month', `Starts on day ${payday()}`, h`<form data-form="payday">${field('My month starts on day', 'payday', payday(), 'type="number" min="1" max="31" inputmode="numeric" required')}<p class="muted">Now: ${nice(thisMonth(), { month: 'long' })} is ${rangeText(thisMonth())}, for salary, spending and savings.</p><button class="btn small">Save</button></form>`)}
-  ${part('Voice key', s.groqKey ? 'Your Groq key is saved' : 'Not added yet', h`<p>${s.groqKey ? 'Paste a new key here if you ever change it.' : 'Paste your Groq key to turn on the assistant and voice journal.'}</p><form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form>`)}
+  ${part('Voice', s.groqKey ? 'Your Groq key is saved' : s.shared ? 'On, through a friend' : 'Not on yet', h`<p>${s.groqKey ? 'Paste a new key here if you ever change it.' : s.shared ? 'What you record goes through your friend\u2019s voice helper. You can use your own Groq key instead.' : 'If a friend shared DOAP with you, open their invite link. Or paste your own Groq key.'}</p>${!s.groqKey && s.shared && h`<button class="link" data-act="voiceOff">Turn off voice</button>`}<form data-form="key">${field('Groq key', 'key', '', 'type="password" autocomplete="off" placeholder="gsk_"')}<button class="btn small">Save</button></form>`)}
+  ${s.groqKey && part('Voice for friends', friendsStatus(), friendsBody())}
   ${part('Journal PIN', s.pin ? 'Your journal is locked' : 'No PIN yet', h`<p>${s.pin ? 'Only you can open your journal and check-ins.' : 'Add a PIN so only you can open your journal and check-ins.'}</p><button class="btn small ${s.pin ? 'quiet' : ''}" data-act="setPin">${s.pin ? 'Change PIN' : 'Add a PIN'}</button>`)}
   ${part('People I trust', s.people?.length ? s.people.map((p) => p.name).join(', ') : 'Nobody added yet', h`${s.people?.length ? h`<ul class="list">${s.people.map((p, i) => h`<li class="between"><span><b>${p.name}</b><small>${p.phone}</small></span><button class="link" data-act="removePerson" data-i="${i}">Remove</button></li>`)}</ul>` : h`<p>They appear on your hard day page.</p>`}<button class="link" data-act="addPerson">Add someone</button>`)}
   ${part('Starter file', 'Budget, goals and habits from Claude', h`<p>Load the budget, savings goals and habits Claude prepared for you. Loading it again won\u2019t repeat anything.</p><label class="btn small quiet file">Choose file<input type="file" accept=".json,application/json" id="starter"></label>`)}
@@ -402,7 +404,7 @@ async function loadStarter(file) {
 }
 
 const actions = {
-  ...P.planActions, ...S.socialActions,
+  ...P.planActions, ...S.socialActions, ...friendActions,
   look: (e) => { db.save('settings', 'main', { look: changeLook(e.name, e.value) }); render(true); },
   pushOn: async () => { try { await push.turnOn(); render(true); toast('Reminders are on for this device.'); } catch (err) { fail(err.message); } },
   pushOff: async () => { await push.turnOff(); render(true); toast('Reminders are off for this device.'); },
@@ -430,7 +432,7 @@ const actions = {
   signOut: async () => { flushJournal(); P.flushNote(); await push.turnOff(); db.leave(); },
 };
 const forms = {
-  ...P.planForms,
+  ...P.planForms, ...friendForms,
   payday: (f) => { const day = Number(f.get('payday')); need(Number.isInteger(day) && day >= 1 && day <= 31, 'Please type a day from 1 to 31.'); picked = ''; db.save('settings', 'main', { payday: day }); toast('Saved.'); },
   first: (f) => { db.save('settings', 'push', { first: f.get('first') }); toast('Saved.'); },
   name: (f) => { db.save('settings', 'main', { name: f.get('name').trim(), ownNames: f.get('own').split(',').map((x) => x.trim()).filter(Boolean) }); toast('Saved.'); },
@@ -531,6 +533,7 @@ function follow() {
   const [what, id, day] = link.slice(1).split('=');
   link = '';
   history.replaceState(null, '', location.pathname + location.search);
+  if (what === 'voice') return acceptInvite(id, day);
   if (what in pages && what !== 'note') go(what);
   const habit = L.isDay(day) && state.habits.find((x) => x.id === id);
   if (!habit) return;

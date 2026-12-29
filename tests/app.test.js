@@ -88,7 +88,7 @@ await step('formatting and pictures in the journal', async () => {
 });
 await step('hard day page', async () => { await page.click('main [data-act=hardDay]'); await sees('Lagos Lifeline'); await shot('9-hard-day'); await page.keyboard.press('Escape'); });
 await step('voice assistant', async () => {
-  await page.click('#tell'); await page.click('#talk'); await sees('Groq key on your page'); await page.keyboard.press('Escape');
+  await page.click('#tell'); await page.click('#talk'); await sees('Voice is not on yet'); await page.keyboard.press('Escape');
   await settings(); await page.fill('[name=key]', 'gsk_' + 'a'.repeat(40)); await page.locator('[data-form=key] button').click(); await sees('Voice is on');
   groq.answer = { items: [{ type: 'spend', amount: 5000, what: 'Fuel', category: 'Transport' }, { type: 'checkin', stress: 4, moods: ['Overwhelmed'] }, { type: 'task', text: 'Call Mum', due: dayKey() }, { type: 'journal', text: 'Today was stressful.' }] };
   await page.click('#tell'); await page.click('#talk'); await sees('Tap to stop'); await page.waitForTimeout(1200); await page.click('#talk');

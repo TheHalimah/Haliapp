@@ -79,11 +79,11 @@ const PLATFORMS = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'X', 'Threads',
 const statsOf = (a) => state.stats.filter((s) => s.account === a.id).sort((x, y) => x.date.localeCompare(y.date));
 
 function accountSheet(id) {
-  const a = state.accounts.find((x) => x.id === id) || { name: 'Diary of a Phlegmatic', goal: 5000 };
-  sheet(id ? 'Change page' : 'Add your page', h`${field('Page name', 'name', a.name, 'required maxlength="60"')}
+  const a = state.accounts.find((x) => x.id === id) || { name: '', goal: '' };
+  sheet(id ? 'Change page' : 'Add your page', h`${field('Page name', 'name', a.name, 'required maxlength="60" placeholder="The name people see"')}
     <fieldset><legend>Where is it?</legend>${chips('platform', PLATFORMS, [a.platform], 'radio')}</fieldset>
     ${field('Handle', 'handle', a.handle || '', 'maxlength="60" placeholder="@" autocapitalize="off"')}
-    ${!id && field('Followers right now', 'followers', '', 'inputmode="decimal" required')}${field('Follower goal', 'goal', a.goal, 'inputmode="decimal" required')}
+    ${!id && field('Followers right now', 'followers', '', 'inputmode="decimal" required')}${field('Follower goal', 'goal', a.goal, 'inputmode="decimal" placeholder="For example 5,000" required')}
     <button class="btn wide">Save</button>${id && h`<button class="link danger" value="delete" formnovalidate>${icon('trash')}Delete page and its numbers</button>`}`, (f, button) => {
     if (button?.value === 'delete') { state.stats.filter((s) => s.account === id).forEach((s) => db.remove('stats', s.id)); db.remove('accounts', id); toast('Deleted.'); return; }
     const data = { name: f.get('name').trim(), platform: f.get('platform'), handle: f.get('handle').trim().replace(/^@/, ''), goal: L.parseCount(f.get('goal')) };
@@ -161,7 +161,7 @@ export function wireSocials() {
 }
 
 function growthPart() {
-  if (!state.accounts.length) return h`<button class="addcard" data-act="account"><i>${icon('plus')}</i><span><b>Add Diary of a Phlegmatic</b><small>Then watch it grow to 5,000 followers</small></span></button>`;
+  if (!state.accounts.length) return h`<button class="addcard" data-act="account"><i>${icon('plus')}</i><span><b>Add your social page</b><small>Then set a goal and watch it grow</small></span></button>`;
   const a = state.accounts.find((x) => x.id === picked) || state.accounts[0];
   const stats = statsOf(a);
   const g = L.growth(stats, a.goal);

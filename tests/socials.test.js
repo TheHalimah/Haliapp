@@ -36,7 +36,7 @@ await step('the bank: groups, types, changing and posting', async () => {
   await card('group chat').locator('.name').click(); await page.click('dialog [value=delete]'); await closed(); await card('group chat').waitFor({ state: 'detached' });
 });
 await step('growth', async () => {
-  await page.click('main [data-part=growth]'); await sees('Add Diary of a Phlegmatic'); await page.click('.addcard');
+  await page.click('main [data-part=growth]'); await sees('Add your social page'); await page.click('.addcard'); await page.fill('[name=name]', 'Quiet Kitchen'); await page.fill('[name=goal]', '5k');
   await page.fill('[name=followers]', '1,250'); await page.click('dialog .wide'); await sees('choose where the page is'); await pick('Instagram'); await page.fill('[name=handle]', '@example.page'); await save();
   await sees('3,750 to go until 5,000'); await sees('growth line starts here'); await shot('s6-growth-new');
   assert.equal(await page.getAttribute('.grow a', 'href'), 'https://www.instagram.com/example.page');
