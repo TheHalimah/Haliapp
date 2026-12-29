@@ -255,6 +255,9 @@ export function cleanItems(raw, spendCats, today = dayKey(), habits = []) {
   return out;
 }
 
+// Plain words as simple HTML, one paragraph for each line.
+export const textToHtml = (text) => String(text || '').split('\n').map((line) => `<p>${line.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`).join('');
+
 export const PROMPTS = [
   'What took most of your energy today, and was it worth it?', 'What made you smile today, even for a second?',
   'What are you carrying that isn\u2019t yours to carry?', 'What did you do today that your past self would be proud of?',
