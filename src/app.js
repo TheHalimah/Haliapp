@@ -1,4 +1,5 @@
 import './style.css';
+import './whimsy.css';
 import * as db from './store.js';
 import { state } from './store.js';
 import { h, $, icon, flower, toast, sheet, field, select, scale, chips, need } from './ui.js';
@@ -10,6 +11,7 @@ import helperSource from './helper.gs';
 import { today, nice, soon, fail } from './shared.js';
 import * as P from './plan.js';
 import * as S from './socials.js';
+import * as W from './whimsy.js';
 import { applyLook, changeLook, lookPicker } from './look.js';
 import { writerBar, mountWriter, addWords, isPicking, usesEditor } from './writer.js';
 import * as push from './push.js';
@@ -68,7 +70,7 @@ function homeView() {
   const first = !state.tx.length && !state.habits.length && !budgetItems().length;
   const things = (n) => `${n} ${n === 1 ? 'thing' : 'things'}`;
   const summary = due.length ? `${things(due.length)} to do today${late ? `, ${late === due.length ? (late === 1 ? 'and it\u2019s late' : 'all late') : `${late} late`}` : ''}` : finished ? 'Everything is done. Rest a little.' : 'Nothing on your list yet';
-  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}</p>${flower()}${flower('small')}</header>
+  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}</p>${W.sky(hour)}${W.daisy(hour)}${flower('small')}</header>
   <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
@@ -78,7 +80,8 @@ function homeView() {
   <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
     ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>DOAP will remind you gently</small></span></button>`}</section>
   <section><h2>A moment for you</h2><div class="tiles two"><button class="tile" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${icon(day.checkin ? 'check' : 'heart')}<b>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</b><small>${day.checkin ? 'Well done for showing up' : 'It takes one minute'}</small></button><button class="tile" data-go="mind">${icon('pen')}<b>${day.journal ? 'Back to your journal' : 'Write in your journal'}</b><small>${day.journal ? 'You wrote today' : 'A fresh page is waiting'}</small></button></div></section>
-  ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}`;
+  ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}
+  ${W.garden()}`;
 }
 
 // ---------- Money ----------
@@ -417,6 +420,7 @@ const actions = {
   month: (e) => { picked = L.addMonths(shown(), Number(e.by)); render(true); }, week: (e) => { week = L.addDays(week, Number(e.by)); render(true); },
   editBudget: budgetSheet, copyBudget: () => { db.replace('budgets', shown(), { items: budgetItems(L.addMonths(shown(), -1)).filter((b) => !b.once) }); toast('Copied, without the one-time items.'); },
   goal: (e) => goalSheet(e.id), saveMoney: saveSheet, sub: (e) => subSheet(e.id), recapNow: () => { week = today(); go('recap'); },
+  daisy: () => { const { late, today: due } = L.groupTasks(state.tasks); toast(W.daisyLine({ late: due.concat(late).some(P.isLate), finished: !due.length && !late.length && state.tasks.some((t) => !t.open && t.done === today()) })); },
   checkin: checkinSheet, goCheckin: () => (mindLocked() ? go('mind') : checkinSheet()), goMind: () => go('mind'), hardDay: () => hardDay(), day: (e) => { flushJournal(); mindDay = L.addDays(mindDay, Number(e.by)); promptShift = 0; render(true); },
   pickDay: (e) => { flushJournal(); mindDay = e.day; promptShift = 0; render(true); window.scrollTo(0, 0); }, newPrompt: () => { flushJournal(); promptShift += 1; render(true); },
   setPin: () => { try { pinSheet(); } catch (err) { fail(err.message); } }, addPerson: peopleSheet,
@@ -497,7 +501,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-go],[data-act]');
   if (!el || el.closest('dialog')) return;
   if (menu.matches(':popover-open')) menu.hidePopover();
-  if (el.dataset.go) go(el.dataset.go); else actions[el.dataset.act](el.dataset);
+  if (el.dataset.go) go(el.dataset.go); else W.celebrate(el, () => actions[el.dataset.act](el.dataset));
 });
 view.addEventListener('toggle', (e) => { const name = e.target.dataset.fold; if (name) openParts[e.target.open ? 'add' : 'delete'](name); }, true);
 document.addEventListener('submit', async (e) => {

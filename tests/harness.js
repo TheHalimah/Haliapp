@@ -8,6 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
+// The browser below runs on Lagos time, so the tests must agree with it on what day it is.
+process.env.TZ = 'Africa/Lagos';
+
 export async function open(port) {
   const shots = process.argv[2];
   const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', woff2: 'font/woff2' };
