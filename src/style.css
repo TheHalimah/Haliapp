@@ -111,6 +111,16 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .call { color: inherit; text-decoration: none; } .call em { background: var(--fill); color: var(--on); padding: 10px 18px; border-radius: 99px; }
 .meter { height: 6px; border-radius: 9px; background: var(--raise); overflow: hidden; margin: 8px 0 5px; } .meter i { display: block; height: 100%; border-radius: 9px; background: var(--fill); } .meter.near i, .meter.over i { background: var(--red); }
 
+/* The Money page: cards to swipe, small budget circles, and spending by day */
+.sorting nav { display: flex; align-items: center; gap: 2px; margin: -6px -8px -6px 0; flex: none; } .sorting .round { background: none; } .sorting nav small { display: inline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.deck { list-style: none; margin: 12px -18px 0; padding: 0 18px; scroll-padding: 0 18px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+.sort { flex: 0 0 calc(100% - 22px); min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; background: var(--card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; } .sort:only-child { flex-basis: 100%; }
+.sort em { font-size: 24px; line-height: 1.2; } .sort b { margin-top: 6px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .sort .actions { margin-top: auto; padding-top: 12px; }
+.pots { list-style: none; margin: 12px -8px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 4px; }
+.pot { width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; border-radius: 16px; font-size: 14px; line-height: 1.25; } .pot > i { position: relative; width: 64px; height: 64px; display: grid; place-items: center; color: var(--link); margin-bottom: 6px; } .pot > i svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); }
+.pot circle { fill: none; stroke: var(--raise); stroke-width: 6; } .pot .used { stroke: #e6ae3c; stroke-linecap: round; } .pot b { font-weight: 500; overflow-wrap: anywhere; } .pot span { color: var(--soft); } .pot em { color: var(--ink); } .pot.over .used { stroke: var(--red); } .pot.over span, .pot.over em { color: var(--red); }
+.tiles.daily { margin: 0; } .tiles.daily .tile { padding: 14px 16px; } .daily b { font-size: 20px; font-variant-numeric: tabular-nums; }
+
 /* Habits, tasks and lists */
 .habit { display: flex; align-items: center; gap: 12px; } .list .habit { padding: 9px 0; } .habit .name { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; } .habit b { font-weight: 500; line-height: 1.3; } .late { color: var(--red); }
 .tick { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1.5px var(--edge); color: var(--edge); } .tick.no { box-shadow: none; color: var(--soft); margin-right: -8px; } .ticked .tick:not(.no) { background: var(--fill); box-shadow: none; color: var(--on); }
@@ -188,4 +198,4 @@ details { border-top: 1px solid var(--raise); } summary { font-weight: 600; min-
 .sign { padding: 9vh 4px 20px; } .mark { position: relative; display: inline-block; } .sign h1 { font-size: 72px; line-height: 1.1; } .mark .flower { position: absolute; width: 38px; right: -36px; top: 0; } .sign > .full { font: 500 20px/1.3 var(--title); color: var(--ink); margin: 0 0 14px; } .sign > p:not(.full) { color: var(--soft); font-size: 18px; margin-bottom: 24px; } .sign .btn.quiet { margin-top: 10px; } .sign .link { margin-top: 8px; }
 .lock { text-align: center; padding: 10vh 0; } .lock > .icon { width: 44px; height: 44px; color: var(--link); } .lock form { max-width: 280px; margin: 16px auto; } .lock .field input { text-align: center; letter-spacing: .4em; } .lock .btn { width: 100%; margin-top: 14px; }
 .loading { text-align: center; padding-top: 34vh; color: var(--soft); } .loading .flower { width: 60px; display: block; margin: 0 auto 12px; animation: turn 6s linear infinite; } @keyframes turn { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { *, #toast { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, #toast { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
