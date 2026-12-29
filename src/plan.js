@@ -6,6 +6,7 @@ import * as L from './logic.js';
 import * as R from './reminders.js';
 import * as voice from './voice.js';
 import { today, nice, soon, fail } from './shared.js';
+import { writerBar, mountWriter, addWords, tidyNote } from './writer.js';
 
 let go;
 let render;
@@ -227,7 +228,7 @@ export function noteView() {
     <input id="noteTitle" class="big-title" value="${n.title}" maxlength="80" aria-label="Title" placeholder="${n.kind === 'list' ? 'Market list' : 'Untitled note'}">
     ${n.kind === 'list' ? h`<ul class="list habits">${n.items.map((i, k) => [i, k]).sort((a, b) => Boolean(a[0].done) - Boolean(b[0].done)).map(([i, k]) => listItem(i, k))}</ul><form class="addline" data-form="item"><input name="t" aria-label="Add an item" placeholder="Add an item" autocomplete="off" maxlength="200"><button class="btn" aria-label="Add">${icon('plus')}</button></form>
       <div class="actions">${n.items.some((i) => i.done) && h`<button class="btn quiet" data-act="itemsClear">Remove ticked items</button>`}<small id="noteSaved" role="status"></small></div>`
-    : h`<textarea id="noteBody" rows="8" aria-label="Note" placeholder="Speak or write.">${n.body}</textarea>
+    : h`${writerBar(true)}<div id="noteBody" class="writing"></div>
       <div class="actions"><button class="btn mic" id="noteMic">${icon('mic')}<span>Speak</span></button><small id="noteSaved" role="status"></small></div>
       ${n.summary && h`<h2>Summary</h2><p>${n.summary}</p>`}`}</div>`;
 }
@@ -239,13 +240,15 @@ export function planView() {
 
 // Runs after each drawing of the screen.
 export function wireNote() {
-  const mic = $('#noteMic');
-  if (mic) voice.micButton(mic, (words) => { const box = $('#noteBody'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); edit({ body: box.value }, true); }, fail);
+  const box = $('#noteBody');
+  if (!box) return;
+  const mark = $('#noteSaved');
+  mountWriter(box, { html: open.html, text: open.body, full: true, label: 'Note', hint: 'Speak or write.', onChange: ({ html, text }) => { mark.textContent = ''; edit({ html, body: text }); } });
+  voice.micButton($('#noteMic'), (words) => { addWords(words); flushNote(); }, fail);
 }
 export function noteInput(el) {
   const mark = $('#noteSaved');
   if (el.id === 'noteTitle') edit({ title: el.value.trim() });
-  else if (el.id === 'noteBody') edit({ body: el.value });
   else return;
   if (mark) mark.textContent = '';
 }
@@ -275,7 +278,7 @@ export const planActions = {
   habitEdit: (e) => habitSheet(e.id), habitDay: (e) => { habitDay = L.addDays(habitDay, Number(e.by)); render(true); },
   taskTick: (e) => { const t = state.tasks.find((x) => x.id === e.id); db.save('tasks', e.id, t.open ? { open: false, done: today() } : { open: true, done: '' }); if (t.open) toast('Done. One less thing to carry.'); },
   taskEdit: (e) => taskSheet(e.id), noteNew: (e) => openNote(null, e.kind), noteOpen: (e) => openNote(e.id),
-  noteDelete: () => sheet(`Delete this ${kindName(open).toLowerCase()}?`, h`<p>You can\u2019t get it back.</p><button class="btn wide">Delete</button>`, () => { clearTimeout(timer); draft = null; db.remove('notes', open.id); part = 'notes'; open = null; go('plan'); }),
+  noteDelete: () => sheet(`Delete this ${kindName(open).toLowerCase()}?`, h`<p>You can\u2019t get it back.</p><button class="btn wide">Delete</button>`, () => { clearTimeout(timer); draft = null; db.remove('notes', open.id); state.notes = state.notes.filter((n) => n.id !== open.id); tidyNote(open); part = 'notes'; open = null; go('plan'); }),
   itemTick: (e) => { edit({ items: open.items.map((i, n) => (n === Number(e.n) ? { ...i, done: !i.done } : i)) }, true); render(true); },
   itemRemove: (e) => { edit({ items: open.items.filter((_, n) => n !== Number(e.n)) }, true); render(true); },
   itemsClear: () => { edit({ items: open.items.filter((i) => !i.done) }, true); render(true); },

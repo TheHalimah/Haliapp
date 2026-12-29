@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { dayKey, addDays, moneyMonth } from '../src/logic.js';
 import { open, helperBox } from './harness.js';
 
-const { page, shot, tab, settings, sees, step, groq, finish, url } = await open(5055);
+const { page, shot, tab, settings, sees, step, groq, finish, url, write, words } = await open(5055);
 const email = `ada${Date.now()}@example.com`;
 await step('create an account', async () => {
   await page.goto(url);
@@ -69,9 +69,22 @@ await step('check-in and journal', async () => {
   await page.locator('input[name=score][value="4"]').check({ force: true }); await page.locator('input[value=Grateful]').check({ force: true }); await page.locator('input[name=rest][value="3"]').check({ force: true });
   await shot('7-check-in'); await page.click('dialog .wide');
   await tab('mind'); await page.locator('.felt', { hasText: 'Grateful' }).waitFor();
-  await page.fill('#journal', 'A quiet day.'); await page.fill('[data-grateful="0"]', 'Rain'); await page.locator('#saved', { hasText: 'Saved' }).waitFor();
-  await page.reload(); await sees('Good'); await tab('mind'); assert.equal(await page.inputValue('#journal'), 'A quiet day.'); assert.equal(await page.inputValue('[data-grateful="0"]'), 'Rain');
+  await write('#journal', 'A quiet day.'); await page.fill('[data-grateful="0"]', 'Rain'); await page.locator('#saved', { hasText: 'Saved' }).waitFor();
+  await page.reload(); await sees('Good'); await tab('mind'); assert.equal(await words('#journal'), 'A quiet day.'); assert.equal(await page.inputValue('[data-grateful="0"]'), 'Rain');
   await shot('8-mind');
+});
+await step('formatting and pictures in the journal', async () => {
+  for (const no of ['style', 'bulletList', 'case']) assert.equal(await page.locator(`.tools [data-tool=${no}]`).count(), 0);
+  await page.click('#journal .ProseMirror'); await page.keyboard.press('Control+End'); await page.keyboard.press('Shift+Home');
+  await page.click('[data-tool=bold]'); await page.click('[data-tool=ink]'); await page.click('[data-tool=ink-purple]'); await page.locator('#journal strong [data-ink=purple], #journal [data-ink=purple] strong').waitFor();
+  await page.keyboard.press('End'); await page.keyboard.press('Enter');
+  await page.setInputFiles('.tools input', 'public/doap-512.png'); await page.locator('#journal figure img').waitFor(); await page.keyboard.type('Under the picture');
+  await page.waitForTimeout(300);
+  const lines = await page.evaluate(() => { const top = document.querySelector('#journal .ProseMirror').getBoundingClientRect().top; return [...document.querySelector('#journal .ProseMirror').children].map((e) => e.getBoundingClientRect().top - top); });
+  assert.ok(lines.every((y) => Math.abs(y / 34 - Math.round(y / 34)) < 0.02), `off the lines: ${lines}`);
+  await page.locator('#saved', { hasText: 'Saved' }).waitFor(); await shot('8b-journal-picture');
+  await page.click('#journal figure button'); await page.locator('#journal figure').waitFor({ state: 'detached' });
+  await write('#journal', 'A quiet day.'); await page.locator('#saved', { hasText: 'Saved' }).waitFor();
 });
 await step('hard day page', async () => { await page.click('main [data-act=hardDay]'); await sees('Lagos Lifeline'); await shot('9-hard-day'); await page.keyboard.press('Escape'); });
 await step('voice assistant', async () => {
@@ -81,10 +94,10 @@ await step('voice assistant', async () => {
   await page.click('#tell'); await page.click('#talk'); await sees('Tap to stop'); await page.waitForTimeout(1200); await page.click('#talk');
   await sees('Here is what I understood'); await shot('10-assistant'); await page.click('dialog .wide');
   await tab('today'); await sees('Call Mum'); await shot('2-today');
-  await tab('mind'); await page.locator('.felt', { hasText: 'GratefulOverwhelmed' }).waitFor(); assert.equal(await page.inputValue('#journal'), 'A quiet day.\n\nToday was stressful.');
+  await tab('mind'); await page.locator('.felt', { hasText: 'GratefulOverwhelmed' }).waitFor(); assert.equal(await words('#journal'), 'A quiet day.\n\nToday was stressful.');
   await tab('money'); await sees('Fuel');
 });
-await step('worrying words bring up help', async () => { await tab('mind'); await page.fill('#journal', 'I want to die'); await sees('You matter'); await page.keyboard.press('Escape'); await page.fill('#journal', 'Better now'); await page.locator('#saved', { hasText: 'Saved' }).waitFor(); });
+await step('worrying words bring up help', async () => { await tab('mind'); await write('#journal', 'I want to die'); await sees('You matter'); await page.keyboard.press('Escape'); await write('#journal', 'Better now'); await page.locator('#saved', { hasText: 'Saved' }).waitFor(); });
 await step('PIN lock', async () => {
   await settings(); await page.click('[data-act=setPin]'); await page.fill('[name=a]', '1234'); await page.fill('[name=b]', '1235'); await page.click('dialog .wide'); await sees('do not match'); await page.fill('[name=b]', '1234'); await page.click('dialog .wide');
   await tab('mind'); await sees('Your journal is locked'); assert.equal(await page.locator('#journal').count(), 0); await shot('11-lock');
@@ -110,10 +123,10 @@ await step('the money month starts on payday', async () => {
 await step('light, dark, colours and handwriting', async () => {
   const look = () => page.evaluate(() => ({ ...document.documentElement.dataset, bg: getComputedStyle(document.body.parentElement).backgroundColor }));
   await settings(); const before = await look(); assert.equal(before.mode, 'light');
-  await page.click('[data-name=mode][data-value=dark]'); await page.click('[data-name=colour][data-value=lilac]'); await page.click('[data-name=hand][data-value=quick]');
+  await page.click('[data-name=mode][data-value=dark]'); await page.click('[data-name=colour][data-value=lilac]'); await page.click('[data-name=hand][data-value=quick]'); await page.waitForTimeout(400);
   await page.reload(); await sees('Good'); const after = await look();
   assert.deepEqual([after.mode, after.colour, after.hand], ['dark', 'lilac', 'quick']); assert.notEqual(after.bg, before.bg);
-  await tab('mind'); assert.match(await page.locator('#journal').evaluate((e) => getComputedStyle(e).fontFamily), /Caveat/);
+  await tab('mind'); assert.match(await page.locator('#journal .ProseMirror').evaluate((e) => getComputedStyle(e).fontFamily), /Caveat/);
   await settings(); await page.click('[data-name=mode][data-value=light]');
 });
 await step('laptop size', async () => { await page.setViewportSize({ width: 1280, height: 800 }); await shot('13-laptop'); });

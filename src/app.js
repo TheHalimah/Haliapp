@@ -10,6 +10,7 @@ import helperSource from './helper.gs';
 import { today, nice, soon, fail } from './shared.js';
 import * as P from './plan.js';
 import { applyLook, changeLook, lookPicker } from './look.js';
+import { writerBar, mountWriter, addWords, isPicking, usesEditor } from './writer.js';
 import * as push from './push.js';
 import { habitOn, slotsFrom } from './reminders.js';
 
@@ -146,7 +147,7 @@ function mindView() {
   <nav class="step"><button class="round" data-act="day" data-by="-1" aria-label="Day before">${icon('back')}</button><b>${isToday ? nice(mindDay, { weekday: 'long', day: 'numeric', month: 'long' }) : nice(mindDay)}</b><button class="round" data-act="day" data-by="1" aria-label="Next day" ${isToday ? h`disabled` : ''}>${icon('next')}</button></nav>
   ${L.needsSupport(state.days) && h`<section class="card"><h2>It has been a heavy few days</h2><p>You don\u2019t have to carry it alone. Talking to someone you trust, or a professional, can help.</p><button class="btn" data-act="hardDay">See who I can talk to</button></section>`}
   <h1>${prompt}</h1>
-  <textarea id="journal" rows="6" aria-label="Your journal" placeholder="Speak or write. Nobody is marking this.">${d.journal || ''}</textarea>
+  ${writerBar(false)}<div id="journal" class="writing"></div>
   <div class="actions"><button class="btn mic" id="speak">${icon('mic')}<span>Speak</span></button>${!d.prompt && h`<button class="btn quiet" data-act="newPrompt">Another question</button>`}<small id="saved" role="status"></small></div></div>
   <div class="below">
   <section><div class="between"><h2>${isToday ? 'Today you feel' : 'You felt'}</h2>${c && h`<button class="link" data-act="checkin">Change</button>`}</div>
@@ -304,7 +305,11 @@ function saveItems(items) {
     if (i.type === 'spend' || i.type === 'income') db.add('tx', { dir: i.type === 'spend' ? 'out' : 'in', amount: i.amount, date: i.date, who: i.who, cat: i.cat, time: '', source: 'voice' });
     if (i.type === 'saving' && state.goals.length) recordSaving(i.amount, i.date);
     P.saveSpoken(i);
-    if (i.type === 'journal') day(i.date).journal = [day(i.date).journal ?? old.journal, i.text].filter(Boolean).join('\n\n');
+    if (i.type === 'journal') {
+      const before = { text: day(i.date).journal ?? old.journal, html: day(i.date).journalHtml ?? old.journalHtml };
+      day(i.date).journal = [before.text, i.text].filter(Boolean).join('\n\n');
+      day(i.date).journalHtml = before.text ? `${before.html || L.textToHtml(before.text)}<p></p>${L.textToHtml(i.text)}` : L.textToHtml(i.text);
+    }
     if (i.type === 'gratitude') day(i.date).gratitude = [...(day(i.date).gratitude ?? old.gratitude ?? []).filter(Boolean), i.text];
     if (i.type === 'checkin') {
       const c = Object.fromEntries(Object.entries(i).filter(([k, v]) => v && k !== 'type' && k !== 'date'));
@@ -456,8 +461,8 @@ const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindV
 const TAB = { recap: 'money' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
-  const typing = view.contains(document.activeElement) && document.activeElement.matches('input:not([type=file]),textarea');
-  if (!force && (pressing || typing || voice.busy() || journalDraft || P.hasDraft())) { pending = true; return; }
+  const typing = view.contains(document.activeElement) && (usesEditor(document.activeElement) || document.activeElement.matches('input:not([type=file]),textarea'));
+  if (!force && (pressing || typing || voice.busy() || isPicking() || journalDraft || P.hasDraft())) { pending = true; return; }
   pending = false;
   const signedIn = Boolean(state.user);
   if (signedIn && state.settings.look) applyLook(state.settings.look);
@@ -466,9 +471,13 @@ function render(force = false) {
   document.body.classList.toggle('journal', signedIn && state.loaded && (page === 'note' || (page === 'mind' && !mindLocked())));
   view.innerHTML = (!signedIn ? signView() : !state.loaded ? h`<p class="loading">${flower()}Opening DOAP</p>` : pages[page]()).toString();
   document.querySelectorAll('nav.tabs [data-go]').forEach((b) => { if (b.dataset.go === (TAB[page] || page)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  mountWriter(null);
   const speak = $('#speak');
   P.wireNote();
-  if (speak) voice.micButton(speak, (words) => { const box = $('#journal'); box.value = [box.value.trim(), words].filter(Boolean).join('\n\n'); editJournal({ journal: box.value }); flushJournal(); }, fail);
+  if (!speak) return;
+  const { journalHtml, journal } = { ...state.days[mindDay], ...journalDraft?.data };
+  mountWriter($('#journal'), { html: journalHtml, text: journal, full: false, label: 'Your journal', hint: 'Speak or write. Nobody is marking this.', onChange: ({ html, text }) => { $('#saved').textContent = ''; editJournal({ journal: text, journalHtml: html }); } });
+  voice.micButton(speak, (words) => { addWords(words); flushJournal(); }, fail);
 }
 function go(to) {
   if (voice.busy()) return fail(voice.recording() ? 'Stop the recording first, so you don\u2019t lose it.' : 'One moment, DOAP is still writing that down.');
@@ -492,7 +501,6 @@ document.addEventListener('submit', async (e) => {
   try { await forms[name](new FormData(e.target), e.target, e.submitter); } catch (err) { if (error) error.textContent = err.message; else fail(err.message); }
 });
 view.addEventListener('input', (e) => {
-  if (e.target.id === 'journal') { $('#saved').textContent = ''; editJournal({ journal: e.target.value }); }
   P.noteInput(e.target);
   if (e.target.dataset.grateful) editJournal({ gratitude: [...view.querySelectorAll('[data-grateful]')].map((i) => i.value.trim()) });
 });
@@ -501,7 +509,7 @@ view.addEventListener('focusout', () => setTimeout(() => { if (pending) render()
 view.addEventListener('pointerdown', () => { pressing = true; });
 for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => setTimeout(() => { pressing = false; if (pending) render(); }));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
+  if (document.hidden) { flushJournal(); P.flushNote(); hiddenAt = Date.now(); } else if (!voice.busy() && !isPicking() && hiddenAt && Date.now() - hiddenAt > 60e3) { unlocked = false; if (page === 'mind' && state.settings.pin) document.querySelectorAll('dialog').forEach((d) => d.close()); render(true); }
 });
 $('#tell').addEventListener('click', assistant);
 

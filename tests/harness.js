@@ -33,9 +33,11 @@ export async function open(port) {
   const step = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n' + e.message.slice(0, 600)); if (shots) await page.screenshot({ path: `${shots}/fail.png` }); await browser.close(); process.exit(1); } };
   const groq = { answer: {}, words: 'I spent 5k on fuel and today was stressful' };
   await page.route('https://api.groq.com/**', (r) => r.fulfill({ json: r.request().url().includes('transcriptions') ? { text: groq.words } : { choices: [{ message: { content: JSON.stringify(groq.answer) } }] } }));
+  const write = async (box, text) => { await page.click(`${box} .ProseMirror`); await page.keyboard.press('Control+A'); await page.keyboard.type(text); };
+  const words = (box) => page.locator(`${box} .ProseMirror`).evaluate((el) => [...el.children].map((p) => p.textContent).join('\n'));
   const settings = async () => { await tab('me'); await page.evaluate(() => document.querySelectorAll('.fold').forEach((d) => { d.open = true; })); };
   const finish = async () => { console.log(errors.length ? 'Browser errors: ' + [...new Set(errors)].join(' | ') : 'No browser errors'); await browser.close(); server.close(); };
-  return { page, shot, tab, settings, sees, step, groq, finish, url: `http://localhost:${port}/` };
+  return { page, shot, tab, settings, sees, step, groq, finish, write, words, url: `http://localhost:${port}/` };
 }
 
 // Runs the copied helper the way Google Apps Script would. `clock.now` can be moved.

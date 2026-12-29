@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, collection, doc, onSnapshot,
-  query, where, setDoc, deleteDoc, addDoc, writeBatch, arrayUnion } from 'firebase/firestore';
+  query, where, getDoc, setDoc, deleteDoc, addDoc, writeBatch, arrayUnion } from 'firebase/firestore';
 import { firebaseConfig } from './firebase-config.js';
 import { addDays } from './logic.js';
 
@@ -59,6 +59,7 @@ function listen() {
 onAuthStateChanged(auth, (user) => {
   stops.forEach((stop) => stop());
   stops = [];
+  seen = new Map();
   Object.assign(state, empty(), { user });
   if (user) listen();
   notify('user');
@@ -76,6 +77,23 @@ export const saveMany = (writes) => {
   for (const w of writes) batch.set(w.id ? mine(w.name, w.id) : doc(collection(db, 'users', auth.currentUser.uid, w.name)), w.data, { merge: true });
   run(batch.commit());
 };
+// Pictures in notes and the journal. Each is its own entry, opened only when it is shown.
+let seen = new Map();
+export function addPicture(src) {
+  const id = newId();
+  seen.set(id, src);
+  run(setDoc(mine('pictures', id), { src }));
+  return id;
+}
+export const keepPicture = (id) => { if (seen.has(id)) run(setDoc(mine('pictures', id), { src: seen.get(id) })); };
+export async function picture(id) {
+  if (!seen.has(id)) {
+    const src = (await getDoc(mine('pictures', id))).data()?.src;
+    if (!/^data:image\/jpeg;base64,/.test(src || '')) throw new Error('No picture');
+    seen.set(id, src);
+  }
+  return seen.get(id);
+}
 export const append = arrayUnion;
 export const newId = () => doc(collection(db, 'x')).id;
 

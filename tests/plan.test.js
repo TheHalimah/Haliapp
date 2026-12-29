@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { dayKey, addDays } from '../src/logic.js';
 import { open, helperBox } from './harness.js';
 
-const { page, shot, tab, settings, sees, step, groq, finish, url } = await open(5056);
+const { page, shot, tab, settings, sees, step, groq, finish, url, write, words } = await open(5056);
 const phone = crypto.createECDH('prime256v1');
 phone.generateKeys();
 const auth = crypto.randomBytes(16).toString('base64url');
@@ -67,15 +67,46 @@ await step('notes and lists', async () => {
   await row('Rice').locator('.tick').first().click(); await page.locator('.ticked', { hasText: 'Rice' }).waitFor(); await shot('p5-list');
   await page.click('[data-act=itemsClear]'); await page.getByText('Rice').waitFor({ state: 'detached' });
   await page.click('.page [data-act=part]'); await sees('2 left of 2');
-  await page.click('[data-kind=note]'); await page.fill('#noteTitle', 'Offer idea'); await page.fill('#noteBody', 'Brand audit in a week.'); await tab('today'); await page.reload(); await sees('Good'); await part('notes'); await sees('Brand audit in a week');
-  await page.locator('.tx', { hasText: 'Offer idea' }).click(); assert.equal(await page.inputValue('#noteBody'), 'Brand audit in a week.');
+  await page.click('[data-kind=note]'); await page.fill('#noteTitle', 'Offer idea'); await write('#noteBody', 'Brand audit in a week.'); await tab('today'); await page.waitForTimeout(400); await page.reload(); await sees('Good'); await part('notes'); await sees('Brand audit in a week');
+  await page.locator('.tx', { hasText: 'Offer idea' }).click(); assert.equal(await words('#noteBody'), 'Brand audit in a week.');
   await page.click('[data-act=noteDelete]'); await page.click('dialog .wide'); await page.getByText('Offer idea').waitFor({ state: 'detached' });
+});
+await step('formatting and pictures in a note', async () => {
+  const tool = (n) => page.click(`.tools [data-tool="${n}"]`);
+  const html = () => page.locator('#noteBody .ProseMirror').evaluate((e) => e.innerHTML);
+  const has = (part) => page.waitForFunction((p) => document.querySelector('#noteBody .ProseMirror').innerHTML.includes(p), part);
+  const chooseLine = async () => { await page.keyboard.press('Home'); await page.keyboard.press('Shift+End'); };
+  await page.click('[data-kind=note]'); await page.fill('#noteTitle', 'Shoot plan'); await page.click('#noteBody .ProseMirror');
+  await page.keyboard.type('Launch week'); await tool('style'); await tool('h1'); await has('<h1>Launch week</h1>');
+  await page.keyboard.press('Enter'); await page.keyboard.type('big idea'); await chooseLine();
+  for (const t of ['bold', 'italic', 'underline', 'strike']) await tool(t);
+  await has('<s>'); await has('<strong>'); await has('<em>'); await has('<u>');
+  await tool('case'); await tool('case-upper'); await has('BIG IDEA'); await tool('case-first'); await has('Big idea'); await tool('case-lower'); await has('big idea');
+  await tool('ink'); await tool('ink-rose'); await has('data-ink="rose"');
+  await tool('undo'); await page.waitForFunction(() => !document.querySelector('#noteBody [data-ink]')); await tool('redo'); await has('data-ink="rose"');
+  await page.keyboard.press('End'); await page.keyboard.press('Enter'); for (const t of ['bold', 'italic', 'underline', 'strike']) await tool(t);
+  await tool('ink'); await tool('ink-');
+  await tool('bulletList'); await page.keyboard.type('Props'); await page.keyboard.press('Enter'); await page.keyboard.type('Lights'); await has('<li><p>Lights</p></li>');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await tool('orderedList'); await page.keyboard.type('Film'); await has('<ol>');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await tool('blockquote'); await page.keyboard.type('Keep it soft'); await has('<blockquote>');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await page.setInputFiles('.tools input', 'public/doap-512.png'); await page.locator('#noteBody figure img').waitFor();
+  await page.keyboard.type('After the picture'); await page.locator('#noteSaved', { hasText: 'Saved' }).waitFor(); await shot('p9-writing');
+  const before = await html();
+  await page.click('.page [data-act=part]'); await sees('Launch week'); await page.reload(); await sees('Good'); await part('notes'); await page.locator('.tx', { hasText: 'Shoot plan' }).click(); await page.locator('#noteBody figure img').waitFor();
+  assert.ok(before.includes('After the picture')); for (const p of ['<h1>', '<ul>', '<ol', '<blockquote>', 'data-ink="rose"', 'After the picture']) assert.ok((await html()).includes(p), `${p} was not kept`);
+  // Pasted pages can't bring in code or outside pictures.
+  await page.click('#noteBody .ProseMirror'); await page.keyboard.press('Control+End');
+  await page.evaluate(() => { const d = new DataTransfer(); d.setData('text/html', '<h2 onclick="x()" style="color:red">Pasted</h2><img src="https://example.com/x.png" onerror="alert(1)"><script>alert(1)<\/script>'); d.setData('text/plain', 'Pasted'); document.querySelector('#noteBody .ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
+  await sees('Pasted'); assert.doesNotMatch(await html(), /onerror|onclick|example\.com|script|color:/);
+  await page.click('#noteBody figure button'); await page.locator('#noteBody figure').waitFor({ state: 'detached' });
+  await page.click('[data-act=noteDelete]'); await page.click('dialog .wide'); await page.getByText('Shoot plan').waitFor({ state: 'detached' });
 });
 await step('leaving a recording is stopped', async () => {
   await settings(); await page.fill('[name=key]', 'gsk_' + 'a'.repeat(40)); await page.locator('[data-form=key] button').click(); await sees('Voice is on');
   await part('notes'); await page.click('[data-kind=note]'); await page.fill('#noteTitle', 'Shoot ideas'); groq.words = 'Yellow flowers by the window.';
   await page.click('#noteMic'); await sees('Tap to stop'); await tab('money'); await sees('Stop the recording first');
-  await page.waitForTimeout(1200); await page.click('#noteMic'); await page.waitForFunction(() => document.querySelector('#noteBody').value.includes('Yellow flowers'));
+  await page.waitForTimeout(1200); await page.click('#noteMic'); await page.waitForFunction(() => document.querySelector('#noteBody').innerText.includes('Yellow flowers'));
   await page.click('.page [data-act=part]'); await sees('Shoot ideas'); assert.equal(await page.getByText('Meeting').count(), 0);
 });
 await step('voice adds to the right places', async () => {
