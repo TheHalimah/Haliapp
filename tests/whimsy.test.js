@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { open } from './harness.js';
 
-const { page, shot, tab, settings, sees, step, finish, url } = await open(5059);
+const { page, shot, tab, settings, sees, step, finish, url } = await open(5062);
 const job = (name) => page.locator('.job', { hasText: name });
 const blooms = (n) => page.waitForFunction((want) => document.querySelectorAll('.bloom').length === want, n);
 await step('Daisy says something and nothing moves', async () => {
