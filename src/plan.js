@@ -16,6 +16,7 @@ let part = 'tasks';
 let habitDay = today();
 let open = null; // the note on screen: { id, kind, title, body, ... }
 export const resetPlan = () => { part = 'tasks'; open = null; draft = null; };
+export const nowPart = () => part;
 export const showPart = (name) => { part = name; habitDay = today(); };
 
 // ---------- Habits ----------
@@ -173,9 +174,9 @@ function tasksPart() {
   const g = L.groupTasks(state.tasks);
   const block = (title, list) => list.length > 0 && h`<section class="card ${title === 'Late' ? 'alert' : ''}"><h2>${title}</h2><ul class="list habits">${list.map(taskRow)}</ul></section>`;
   const none = !g.late.length && !g.today.length && !g.soon.length && !g.someday.length;
-  return h`<button class="btn" data-act="taskEdit">${icon('plus')}Add a task</button>
+  return h`<button class="btn" data-act="taskEdit">${icon('plus')}Add a task</button><div class="col board">
     ${none && h`<section class="card"><h2>Nothing waiting</h2><p>Add a task here, or tap the microphone and say \u201cRemind me to call Mum tomorrow at 4\u201d.</p></section>`}
-    ${block('Late', g.late)}${block('Today', g.today)}${block('Coming up', g.soon)}${block('No rush', g.someday)}${block('Done this week', g.done)}`;
+    ${block('Late', g.late)}${block('Today', g.today)}${block('Coming up', g.soon)}${block('No rush', g.someday)}${block('Done this week', g.done)}</div>`;
 }
 
 // ---------- Notes and lists ----------
@@ -213,8 +214,18 @@ const noteRow = (n) => h`<li><button class="tx" data-act="noteOpen" data-id="${n
 function notesPart() {
   const of = (kind) => state.notes.filter((n) => (n.kind === 'list') === (kind === 'list'));
   return h`<div class="actions"><button class="btn" data-act="noteNew" data-kind="note">${icon('plus')}New note</button><button class="btn quiet" data-act="noteNew" data-kind="list">${icon('plus')}New list</button></div>
-    ${of('list').length > 0 && h`<section class="card"><h2>Lists</h2><ul class="list">${of('list').map(noteRow)}</ul></section>`}
-    <section class="card"><h2>Notes</h2>${of('note').length ? h`<ul class="list">${of('note').map(noteRow)}</ul>` : h`<p>Ideas, plans, things you don\u2019t want to forget.</p>`}</section>`;
+    ${of('list').length > 0 && h`<section class="card folder"><h2>Lists</h2><ul class="list">${of('list').map(noteRow)}</ul></section>`}
+    <section class="card folder"><h2>Notes</h2>${of('note').length ? h`<ul class="list">${of('note').map(noteRow)}</ul>` : h`<p>Ideas, plans, things you don\u2019t want to forget.</p>`}</section>`;
+}
+
+// Folders on Home, on a computer only. Each one opens the page it holds.
+export function folders() {
+  const lists = state.notes.filter((n) => n.kind === 'list').length;
+  const ideas = state.content.filter((c) => c.stage !== 'Posted').length;
+  const written = Object.values(state.days).filter((d) => d.journal).length;
+  const all = [['Notes', plural(state.notes.length - lists, 'note'), 'pen', h`data-act="part" data-part="notes"`], ['Lists', plural(lists, 'list'), 'list', h`data-act="part" data-part="notes"`],
+    ['Content bank', plural(ideas, 'idea'), 'film', h`data-act="social" data-part="bank"`], ['Journal', plural(written, 'page'), 'mind', h`data-go="mind"`]];
+  return h`<section class="pc"><h2>Your folders</h2><div class="folders">${all.map(([name, count, pic, to]) => h`<button class="folder" ${to}>${icon(pic)}<b>${name}</b><small>${count}</small></button>`)}</div></section>`;
 }
 
 const listItem = (i, n) => h`<li class="habit ${i.done ? 'ticked' : ''}"><button class="tick" data-act="itemTick" data-n="${n}" aria-pressed="${Boolean(i.done)}" aria-label="${i.t}: done">${icon('check')}</button><span class="name"><b>${i.t}</b></span><button class="tick no" data-act="itemRemove" data-n="${n}" aria-label="Remove ${i.t}">${icon('close')}</button></li>`;
