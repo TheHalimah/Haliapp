@@ -10,6 +10,7 @@ import helperSource from './helper.gs';
 import { today, nice, soon, fail } from './shared.js';
 import * as P from './plan.js';
 import * as S from './socials.js';
+import * as C from './calendar.js';
 import { applyLook, changeLook, lookPicker } from './look.js';
 import { writerBar, mountWriter, addWords, isPicking, usesEditor } from './writer.js';
 import * as push from './push.js';
@@ -404,7 +405,7 @@ async function loadStarter(file) {
 }
 
 const actions = {
-  ...P.planActions, ...S.socialActions, ...friendActions,
+  ...P.planActions, ...S.socialActions, ...C.calendarActions, ...friendActions,
   look: (e) => { db.save('settings', 'main', { look: changeLook(e.name, e.value) }); render(true); },
   pushOn: async () => { try { await push.turnOn(); render(true); toast('Reminders are on for this device.'); } catch (err) { fail(err.message); } },
   pushOff: async () => { await push.turnOff(); render(true); toast('Reminders are off for this device.'); },
@@ -463,7 +464,7 @@ const signView = () => h`<section class="sign"><div class="mark"><h1>DOAP</h1>${
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
-const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindView, me: settingsView, social: S.socialView, plan: P.planView, note: P.noteView };
+const pages = { today: homeView, money: moneyView, recap: recapView, mind: mindView, me: settingsView, social: S.socialView, calendar: C.calendarView, plan: P.planView, note: P.noteView };
 const TAB = { recap: 'money' };
 function render(force = false) {
   // Don't redraw under someone who is typing or recording. It catches up afterwards.
@@ -481,6 +482,7 @@ function render(force = false) {
   const speak = $('#speak');
   P.wireNote();
   S.wireSocials();
+  C.wireCalendar();
   if (!speak) return;
   const { journalHtml, journal } = { ...state.days[mindDay], ...journalDraft?.data };
   mountWriter($('#journal'), { html: journalHtml, text: journal, full: false, label: 'Your journal', hint: 'Speak or write. Nobody is marking this.', onChange: ({ html, text }) => { $('#saved').textContent = ''; editJournal({ journal: text, journalHtml: html }); } });
@@ -492,6 +494,7 @@ function go(to) {
 }
 P.init({ go, render });
 S.init({ go, render });
+C.init({ go, render });
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-go],[data-act]');
@@ -543,7 +546,7 @@ function follow() {
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { link = e.data?.link || ''; follow(); });
 
-db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; openParts.clear(); P.resetPlan(); S.resetSocials(); render(true); } else { render(); follow(); } }, (err) => {
+db.onChange((what) => { if (what === 'user') { unlocked = false; page = 'today'; journalDraft = null; checkedDevice = false; picked = ''; openParts.clear(); P.resetPlan(); S.resetSocials(); C.resetCalendar(); render(true); } else { render(); follow(); } }, (err) => {
   console.error(err);
   if (state.user) fail(err.code === 'permission-denied' ? 'Your database refused that. Please tell Claude.' : 'Something did not save. Please try again.');
 });
