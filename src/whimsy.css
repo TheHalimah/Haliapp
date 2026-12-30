@@ -1,0 +1,30 @@
+/* The playful extras in whimsy.js. Every colour here comes from style.css. */
+
+/* Daisy: the big flower in the greeting, with a face. `clip` stops the greeting sliding when Daisy is tapped. */
+.hello { overflow: clip; }
+.flower .eye, .hello .flower .eye { fill: #54402f; } .flower .mouth, .flower .shut { fill: none; stroke: #54402f; stroke-width: 1.7; stroke-linecap: round; } .flower .cheek, .hello .flower .cheek { fill: #efb3a8; }
+.daisy { position: absolute; width: 118px; height: 118px; right: -34px; top: -22px; border-radius: 50%; } .hello .daisy .flower { position: static; width: 100%; display: block; animation: nod 5s ease-in-out var(--t, 0s) infinite; }
+.daisy:active .flower { scale: .94; } .daisy .eyes { animation: blink 5s var(--t, 0s) infinite; }
+@keyframes nod { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.zz { position: absolute; left: 4px; bottom: 6px; font: 500 15px/1 var(--title); color: var(--link); } .zz b { display: inline-block; font-weight: 500; animation: doze 4s ease-in-out var(--t, 0s) infinite; } .zz b + b { font-size: 11px; translate: -1px -9px; animation-delay: calc(var(--t, 0s) + .5s); }
+@keyframes doze { 0%, 100% { transform: translateY(3px); opacity: .35; } 50% { transform: translateY(-3px); opacity: 1; } }
+#toast { display: flex; align-items: center; gap: 10px; } #toast .flower { width: 34px; flex: none; margin: -4px 0 -4px -6px; } #toast .flower ellipse { fill: #fffaf0; } #toast .flower circle:not(.cheek):not(.eye) { fill: #f3c95a; } [data-mode=dark] #toast .flower ellipse { fill: #e6ae3c; }
+
+/* Butterfly by day, stars by night */
+.sky { position: absolute; inset: 0; pointer-events: none; } .hello .butterfly { position: absolute; width: 30px; right: 74px; bottom: 34px; overflow: visible; animation: flutter 9s ease-in-out var(--t, 0s) infinite; }
+.hello .butterfly ellipse { fill: #fffaf0; stroke: #c48a45; stroke-width: 1.5; } .butterfly path { fill: none; stroke: #54402f; stroke-width: 1.8; stroke-linecap: round; } .wing { animation: flap .5s ease-in-out infinite alternate; }
+@keyframes flap { to { transform: scaleX(.45); } } @keyframes flutter { 0%, 100% { transform: translate(0, 0) rotate(12deg); } 30% { transform: translate(-16px, -10px) rotate(-8deg); } 60% { transform: translate(6px, -20px) rotate(16deg); } 80% { transform: translate(12px, -6px) rotate(4deg); } }
+.star { position: absolute; fill: #e6ae3c; animation: twinkle 3.4s ease-in-out var(--t, 0s) infinite; } .star1 { width: 15px; right: 92px; top: 16px; } .star2 { width: 11px; right: 82px; bottom: 26px; animation-delay: calc(var(--t, 0s) - 1.2s); } .star3 { width: 13px; right: 10px; bottom: 58px; animation-delay: calc(var(--t, 0s) - 2.2s); }
+@keyframes twinkle { 0%, 100% { transform: scale(1); } 50% { transform: scale(.55) rotate(30deg); opacity: .5; } }
+
+/* Today's garden */
+.garden { margin-top: 10px; background: var(--card); border-radius: 22px; overflow: hidden; } .garden svg { display: block; width: 100%; } .garden p { margin: 0; padding: 0 16px 14px; background: var(--three); font-weight: 500; font-size: 15px; text-align: center; }
+.hill { fill: var(--three); } .stem { animation: sway 4.5s ease-in-out calc(var(--t, 0s) + var(--lag)) infinite; } .stem > path { fill: none; stroke: var(--green); stroke-width: 2.4; stroke-linecap: round; } .bud { fill: var(--fill); stroke: var(--green); stroke-width: 1.6; }
+.bloom { animation: open .7s cubic-bezier(.3, 1.6, .5, 1) var(--open) backwards; } .bloom circle { fill: #c48a45; } .bloom ellipse { fill: var(--fill); } .kind1 ellipse { fill: #f4c653; } .kind2 ellipse { fill: #fffaf0; stroke: #e6ae3c; stroke-width: .9; } .kind2 circle { fill: #f3c95a; }
+@keyframes open { from { transform: scale(0) rotate(-90deg); } } @keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+/* Petals and small hops */
+.petals { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; } .petals i { position: absolute; width: 11px; height: 15px; margin: -7px; border-radius: 60% 60% 50% 50%; background: var(--fill); box-shadow: 0 0 0 1px #e6ae3c; opacity: 0; animation: petal 1s cubic-bezier(.15, .7, .4, 1); } .petals i:nth-child(3n) { background: #fffaf0; } .petals i:nth-child(3n + 1) { background: #f4c653; }
+@keyframes petal { from { transform: scale(.3); opacity: 1; } 70% { opacity: 1; } to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+.tabs [aria-current] .icon, .tabs [aria-current] #face { animation: hop .5s ease-out; } #tell:active i { scale: .92; } @keyframes hop { 35% { transform: translateY(-5px) rotate(-7deg); } 70% { transform: translateY(1px) rotate(4deg); } }

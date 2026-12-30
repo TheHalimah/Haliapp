@@ -21,12 +21,20 @@ const PATHS = {
 };
 export const icon = (name) => new Html(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`);
 // The flower from the Diary of a Phlegmatic dress.
-export const flower = (cls = '') => new Html(`<svg class="flower ${cls}" viewBox="-50 -50 100 100" aria-hidden="true">${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-26" rx="16" ry="20" transform="rotate(${a})"/>`).join('')}<circle r="11"/></svg>`);
+// With a `mood` it also gets a face, and is called Daisy.
+const EYES = '<g class="eyes"><circle class="eye" cx="-4.8" cy="-2" r="1.9"/><circle class="eye" cx="4.8" cy="-2" r="1.9"/></g>';
+const CHEEKS = '<circle class="cheek" cx="-8.5" cy="2.8" r="2"/><circle class="cheek" cx="8.5" cy="2.8" r="2"/>';
+const FACES = {
+  happy: `${CHEEKS}${EYES}<path class="mouth" d="M-4 3.5Q0 8 4 3.5"/>`,
+  sleepy: `${CHEEKS}<path class="shut" d="M-7.300-2q2.500 2.500 5 0M2.300-2q2.500 2.500 5 0"/><path class="mouth" d="M-2 4.500q2 2 4 0"/>`,
+  worried: `${EYES}<path class="mouth" d="M-3.500 6.500Q0 3 3.500 6.500"/>`,
+};
+export const flower = (cls = '', mood = '') => new Html(`<svg class="flower ${cls}" viewBox="-50 -50 100 100" aria-hidden="true">${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-26" rx="16" ry="20" transform="rotate(${a})"/>`).join('')}<circle r="${mood ? 15 : 11}"/>${FACES[mood] || ''}</svg>`);
 
 let toastTimer;
-export function toast(message) {
+export function toast(message, mood = 'happy') {
   const el = $('#toast');
-  el.textContent = message;
+  el.innerHTML = h`${flower('', mood)}<span>${message}</span>`.s;
   el.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('on'), 4200);
