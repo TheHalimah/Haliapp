@@ -71,8 +71,9 @@ function homeView() {
   const missed = state.habits.find((x) => x.every === 'day' && x.goal === 1 && x.start <= before && !told(x));
   const first = !state.tx.length && !state.habits.length && !budgetItems().length;
   const things = (n) => `${n} ${n === 1 ? 'thing' : 'things'}`;
-  const summary = due.length ? `${things(due.length)} to do today${late ? `, ${late === due.length ? (late === 1 ? 'and it\u2019s late' : 'all late') : `${late} late`}` : ''}` : finished ? 'Everything is done. Rest a little.' : 'Nothing on your list yet';
-  return h`<header class="hello"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}</p>${W.sky(hour)}${W.daisy(hour)}${flower('small')}</header>
+  const summary = due.length ? `${things(due.length)} to do today${late ? `, ${late === due.length ? (late === 1 ? 'and it\u2019s late' : 'all late') : `${late} late`}` : ''}` : finished ? 'Everything is done. Rest a little' : 'Nothing on your list yet';
+  const garden = W.garden();
+  return h`<header class="hello"><div class="greet"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}${garden.words && `. ${garden.words}`}</p></div>${garden.picture}${W.sky(hour)}${W.daisy(hour)}</header>
   <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
@@ -82,8 +83,7 @@ function homeView() {
   <section><div class="between"><h2>Habits</h2>${state.habits.length > 0 && h`<button class="link" data-act="part" data-part="habits">See all</button>`}</div>
     ${state.habits.length ? h`<ul class="tiles">${state.habits.map((x) => P.habitCard(x, today()))}</ul>` : h`<button class="addcard" data-act="habitEdit"><i>${icon('plus')}</i><span><b>Start one small habit</b><small>DOAP will remind you gently</small></span></button>`}</section>
   <section><h2>A moment for you</h2><div class="tiles two"><button class="tile" data-act="${mindLocked() ? 'goMind' : 'checkin'}">${icon(day.checkin ? 'check' : 'heart')}<b>${day.checkin ? 'You checked in' : hour < 17 ? 'How are you today?' : 'How are you tonight?'}</b><small>${day.checkin ? 'Well done for showing up' : 'It takes one minute'}</small></button><button class="tile" data-go="mind">${icon('pen')}<b>${day.journal ? 'Back to your journal' : 'Write in your journal'}</b><small>${day.journal ? 'You wrote today' : 'A fresh page is waiting'}</small></button></div></section>
-  ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}
-  ${W.garden()}`;
+  ${tasks.soon.length > 0 && h`<section class="card"><div class="between"><h2>Coming up</h2><button class="link" data-act="part" data-part="tasks">See all</button></div><ul class="list habits">${tasks.soon.slice(0, 3).map(P.taskRow)}</ul></section>`}`;
 }
 
 // ---------- Money ----------
