@@ -73,7 +73,7 @@ function homeView() {
   const things = (n) => `${n} ${n === 1 ? 'thing' : 'things'}`;
   const summary = due.length ? `${things(due.length)} to do today${late ? `, ${late === due.length ? (late === 1 ? 'and it\u2019s late' : 'all late') : `${late} late`}` : ''}` : finished ? 'Everything is done. Rest a little' : 'Nothing on your list yet';
   const garden = W.garden();
-  return h`<header class="hello"><div class="greet"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}${garden.words && `. ${garden.words}`}</p></div>${garden.picture}${W.sky(hour)}${W.daisy(hour)}</header>
+  return h`<header class="hello"><div class="greet"><p>${nice(today(), { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.settings.name ? `, ${state.settings.name}` : ''}</h1><p>${summary}${garden.words && h`<span class="roomy">. ${garden.words}</span>`}</p></div>${garden.picture}${W.sky(hour)}${W.daisy(hour)}</header>
   <section><div class="between"><h2>Today\u2019s tasks</h2>${due.length > 0 && h`<button class="link" data-act="taskEdit">${icon('plus')}Add</button>`}</div>
     ${due.length ? h`<ul class="jobs">${due.slice(0, 6).map(P.taskCard)}</ul>${due.length > 6 && h`<button class="link" data-act="part" data-part="tasks">See all ${due.length}</button>`}`
     : h`<button class="addcard" data-act="taskEdit"><i>${icon('plus')}</i><span><b>${finished ? 'All done for today' : 'What needs doing today?'}</b><small>${finished ? 'Add another task if you have the energy' : 'Add your first task'}</small></span></button>`}</section>
