@@ -12,6 +12,7 @@ export const init = (tools) => { ({ go, render } = tools); };
 let part = 'bank';
 let type = ''; // the kind of content being looked at, or '' for all
 let picked = ''; // the page (account) being looked at
+export const nowPart = () => part;
 export const resetSocials = () => { part = 'bank'; type = ''; picked = ''; };
 
 const num = (n) => Number(n).toLocaleString('en-NG');

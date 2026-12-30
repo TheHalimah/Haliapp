@@ -52,6 +52,13 @@ function weekPart() {
     ${all[d] ? h`<ul class="list habits">${all[d].map(row)}</ul>` : h`<p class="none muted">Nothing planned</p>`}<button class="round" data-act="taskEdit" data-day="${d}" aria-label="Add a task on ${nice(d)}">${icon('plus')}</button></li>`)}</ul>`;
 }
 
+// This week in one row, for Home on a computer.
+export function weekStrip() {
+  const { from, to } = L.weekRange(today());
+  const all = plans(from, to);
+  return h`<section class="card pc"><div class="between"><h2>This week</h2><button class="link" data-act="calendar">Open calendar</button></div><div class="days">${Array.from({ length: 7 }, (_, i) => L.addDays(from, i)).map((d) => h`<button data-act="calOpen" data-day="${d}" ${d === today() ? h`aria-current="date"` : ''} aria-label="${nice(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${(all[d] || []).length || 'nothing'} planned"><small>${nice(d, { weekday: 'short' })}</small><b>${L.fromKey(d).getDate()}</b><span class="marks">${(all[d] || []).slice(0, 3).map((p) => h`<i class="mark ${p.kind} ${late(p) ? 'late' : ''} ${p.done ? 'done' : ''}"></i>`)}</span></button>`)}</div></section>`;
+}
+
 function dayPart() {
   // Habits can only be ticked once their day has come.
   const habits = day > today() ? [] : state.habits.filter((x) => !x.start || x.start <= day);
@@ -97,5 +104,5 @@ export function wireCalendar() {
 export const calendarActions = {
   calendar: () => { day = today(); go('calendar'); },
   calMode: (e) => { mode = e.mode; render(true); }, calStep: (e) => step(Number(e.by)),
-  calDay: (e) => { day = e.day; render(true); }, calOpen: (e) => { day = e.day; mode = 'day'; render(true); window.scrollTo(0, 0); },
+  calDay: (e) => { day = e.day; render(true); }, calOpen: (e) => { day = e.day; mode = 'day'; go('calendar'); },
 };

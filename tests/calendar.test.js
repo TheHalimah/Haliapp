@@ -48,6 +48,6 @@ await step('arrows and swipes', async () => {
 });
 await step('dark and laptop', async () => {
   await settings(); await page.click('[data-name=mode][data-value=dark]'); await menu(); await shot('c5-dark'); await settings(); await page.click('[data-name=mode][data-value=light]');
-  await page.setViewportSize({ width: 1280, height: 900 }); await menu(); await shot('c6-laptop');
+  await page.setViewportSize({ width: 1280, height: 900 }); await page.click('#menu [data-act=calendar]'); await shot('c6-laptop');
 });
 await finish();

@@ -15,6 +15,9 @@ __CSP__
 <body class="out">
 <header class="bar"><button class="round" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><span>DOAP</span></header>
 <nav id="menu" popover aria-label="Menu">
+  <p class="brand pc">DOAP<svg class="flower" viewBox="-50 -50 100 100" aria-hidden="true"><ellipse cy="-26" rx="16" ry="20"/><ellipse cy="-26" rx="16" ry="20" transform="rotate(72)"/><ellipse cy="-26" rx="16" ry="20" transform="rotate(144)"/><ellipse cy="-26" rx="16" ry="20" transform="rotate(216)"/><ellipse cy="-26" rx="16" ry="20" transform="rotate(288)"/><circle r="11"/></svg></p>
+  <button class="say pc" data-tell><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg>Tell DOAP</button>
+  <button class="pc" data-go="today"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
   <h2>Plan</h2>
   <button data-act="calendar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.500h16M8.500 3.500V8M15.500 3.500V8M8.500 15h.01M12 15h.01M15.500 15h.01"/></svg>Calendar</button>
   <button data-act="part" data-part="tasks"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.500 1.500L8 5M11 6.500h9M4 12l1.500 1.500L8 11M11 12.500h9M4 18l1.500 1.500L8 17M11 18.500h9"/></svg>Tasks</button>
@@ -24,18 +27,21 @@ __CSP__
   <button data-act="social" data-part="bank"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM8 6v12M16 6v12M4 12h16"/></svg>Content bank</button>
   <button data-act="social" data-part="growth"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5.500-6 4 3.500L20 7M15 7h5v5"/></svg>Growth</button>
   <h2>Money</h2>
+  <button class="pc" data-go="money"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v11H3zM3 11h18M7 15h3"/></svg>Money</button>
   <button data-act="recapNow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v8M9 12h6"/></svg>Weekly recap</button>
   <h2>You</h2>
+  <button class="pc" data-go="mind"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4"/></svg>Journal</button>
   <button data-act="goCheckin"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C5 15 3 12 3 9a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3-2 6-9 11z"/></svg>Check in</button>
   <button data-act="hardDay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.500 19a5.500 5.500 0 0 1 11 0M16 5.500a3 3 0 0 1 0 5M17 14a5.500 5.500 0 0 1 3.500 5"/></svg>I’m having a hard day</button>
+  <button class="mine pc" data-go="me"><i class="face" data-face>D</i><span><b data-name>My page</b><small>My page and settings</small></span></button>
 </nav>
 <main id="view"></main>
 <nav class="tabs" aria-label="Main">
   <button data-go="today"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
   <button data-go="money"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v11H3zM3 11h18M7 15h3"/></svg>Money</button>
-  <button id="tell" aria-label="Tell DOAP"><i><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></i></button>
+  <button id="tell" data-tell aria-label="Tell DOAP"><i><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></i></button>
   <button data-go="mind"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4"/></svg>Journal</button>
-  <button data-go="me"><i id="face">D</i>Me</button>
+  <button data-go="me"><i id="face" data-face>D</i>Me</button>
 </nav>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

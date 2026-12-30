@@ -56,6 +56,6 @@ await step('add content by voice', async () => {
 });
 await step('dark mode and laptop size', async () => {
   await settings(); await page.click('[data-name=mode][data-value=dark]'); await tab('today'); await shot('s8-home-dark'); await menu('growth'); await shot('s9-growth-dark');
-  await settings(); await page.click('[data-name=mode][data-value=light]'); await page.setViewportSize({ width: 1280, height: 800 }); await menu('growth'); await shot('s10-laptop');
+  await settings(); await page.click('[data-name=mode][data-value=light]'); await page.setViewportSize({ width: 1280, height: 800 }); await page.click('#menu [data-part=growth]'); await shot('s10-laptop');
 });
 await finish();
