@@ -206,3 +206,17 @@ test('best types and the chart axis', () => {
   assert.deepEqual(L.bestTypes([c('Meme', 100), c('Meme', 300), c('B-roll', 900), c('Other', null), { type: 'Meme', stage: 'Idea' }]), [{ type: 'B-roll', posts: 1, average: 900 }, { type: 'Meme', posts: 2, average: 200 }]);
   for (const [a, b] of [[0, 0], [5, 5], [1200, 1300], [980, 4210], [0, 3]]) { const x = L.niceAxis(a, b); assert.ok(x.low <= a && x.high >= b && x.high > x.low && x.ticks.length >= 2 && x.ticks.length <= 5, `${a} ${b} ${JSON.stringify(x)}`); }
 });
+test('the calendar grid covers whole weeks', () => {
+  for (let m = '2026-01'; m < '2029-01'; m = L.addMonths(m, 1)) {
+    const g = L.monthGrid(m);
+    assert.ok(g.length % 7 === 0 && g.length >= 28 && g.length <= 42 && L.fromKey(g[0]).getDay() === 1 && new Set(g).size === g.length, m);
+    assert.equal(g.filter((d) => d.startsWith(m)).length, new Date(+m.slice(0, 4), +m.slice(5), 0).getDate());
+  }
+});
+test('everything with a date lands on its day in the calendar', () => {
+  const data = { tasks: [{ id: 'a', due: '2026-12-30', time: '', open: true }, { id: 'b', due: '2026-12-30', time: '09:00', open: true }, { id: 'c', due: '', open: true }, { id: 'd', due: '', open: false, done: '2026-12-28' }, { id: 'e', due: '2027-02-05', open: true }],
+    content: [{ id: 'f', date: '2026-12-30', stage: 'Idea' }, { id: 'g', date: '2026-12-20', stage: 'Posted', posted: '2026-12-29' }, { id: 'h', date: '', stage: 'Idea' }], subs: [{ id: 's', day: 31 }, { id: 'p', day: 10 }] };
+  const p = L.planBetween(data, '2026-11-30', '2027-02-28', '2026-12-29');
+  const ids = Object.fromEntries(Object.entries(p).sort().map(([d, l]) => [d, l.map((x) => x.item.id).join()]));
+  assert.deepEqual(ids, { '2026-12-28': 'd', '2026-12-29': 'g', '2026-12-30': 'b,a,f', '2026-12-31': 's', '2027-01-10': 'p', '2027-01-31': 's', '2027-02-05': 'e', '2027-02-10': 'p', '2027-02-28': 's' });
+});

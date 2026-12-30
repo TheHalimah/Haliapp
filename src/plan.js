@@ -156,8 +156,8 @@ const clock = () => new Date().toTimeString().slice(0, 5);
 export const isLate = (t) => Boolean(t.open && t.due && (t.due < today() || (t.due === today() && t.time && t.time < clock())));
 // A task as its own card on Home. Late ones are red.
 export const taskCard = (t) => h`<li class="habit job ${isLate(t) ? 'overdue' : ''}"><button class="tick" data-act="taskTick" data-id="${t.id}" aria-pressed="false" aria-label="${t.text}: done">${icon('check')}</button><button class="name" data-act="taskEdit" data-id="${t.id}"><b>${t.text}</b><small>${[t.due === today() ? (t.time ? `Today, ${t.time}` : 'Today') : `Was due ${soon(t.due).replace('Yesterday', 'yesterday')}`, t.from].filter(Boolean).join(' · ')}</small></button>${isLate(t) && h`<span class="flag">Late</span>`}</li>`;
-export function taskSheet(id) {
-  const t = state.tasks.find((x) => x.id === id) || { due: today() };
+export function taskSheet(id, day = today()) {
+  const t = state.tasks.find((x) => x.id === id) || { due: day };
   sheet(id ? 'Change task' : 'New task', h`${field('What needs doing?', 'text', t.text || '', 'required maxlength="200"')}
     <div class="duo">${field('Day', 'due', t.due || '', 'type="date"')}${field('Time', 'time', t.time || '', 'type="time"')}</div><p class="muted">Leave the day empty if there\u2019s no rush. Add a time if you want a reminder right then.</p>
     <button class="btn wide">Save</button>${id && h`<button class="link danger" value="delete" formnovalidate>${icon('trash')}Delete</button>`}`, (f, button) => {
@@ -277,7 +277,7 @@ export const planActions = {
   habitOpen: (e) => { const s = R.habitOn(state.habits.find((x) => x.id === e.id), state.habitlog, e.day); if (s.paused) resume(e.day); else if (s.done || s.today) { showPart('habits'); go('plan'); } else skipSheet(e.id, e.day); },
   habitEdit: (e) => habitSheet(e.id), habitDay: (e) => { habitDay = L.addDays(habitDay, Number(e.by)); render(true); },
   taskTick: (e) => { const t = state.tasks.find((x) => x.id === e.id); db.save('tasks', e.id, t.open ? { open: false, done: today() } : { open: true, done: '' }); if (t.open) toast('Done. One less thing to carry.'); },
-  taskEdit: (e) => taskSheet(e.id), noteNew: (e) => openNote(null, e.kind), noteOpen: (e) => openNote(e.id),
+  taskEdit: (e) => taskSheet(e.id, e.day), noteNew: (e) => openNote(null, e.kind), noteOpen: (e) => openNote(e.id),
   noteDelete: () => sheet(`Delete this ${kindName(open).toLowerCase()}?`, h`<p>You can\u2019t get it back.</p><button class="btn wide">Delete</button>`, () => { clearTimeout(timer); draft = null; db.remove('notes', open.id); state.notes = state.notes.filter((n) => n.id !== open.id); tidyNote(open); part = 'notes'; open = null; go('plan'); }),
   itemTick: (e) => { edit({ items: open.items.map((i, n) => (n === Number(e.n) ? { ...i, done: !i.done } : i)) }, true); render(true); },
   itemRemove: (e) => { edit({ items: open.items.filter((_, n) => n !== Number(e.n)) }, true); render(true); },

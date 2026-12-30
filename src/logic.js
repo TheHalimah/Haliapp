@@ -187,6 +187,27 @@ export function groupTasks(tasks, today = dayKey()) {
   };
 }
 
+// ---------- Calendar ----------
+// Whole weeks, Monday to Sunday, that cover one month.
+export function monthGrid(month) {
+  const last = weekRange(addDays(`${addMonths(month, 1)}-01`, -1)).to;
+  const days = [];
+  for (let d = weekRange(`${month}-01`).from; d <= last; d = addDays(d, 1)) days.push(d);
+  return days;
+}
+// Everything with a date between two days, as { day: [items] }. Things with a time come first.
+// Subscriptions only look ahead, because DOAP doesn't know when each one began.
+export function planBetween({ tasks = [], content = [], subs = [] }, from, to, today = dayKey()) {
+  const out = {};
+  const put = (day, item) => { if (day >= from && day <= to) (out[day] ||= []).push(item); };
+  tasks.forEach((t) => put(t.due || (t.open ? '' : t.done), { kind: 'task', time: t.time || '', done: !t.open, item: t }));
+  content.forEach((c) => { const done = c.stage === 'Posted'; put((done && c.posted) || c.date || '', { kind: 'content', time: '', done, item: c }); });
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = addMonths(m, 1)) subs.forEach((s) => { const day = nextDue(s.day, `${m}-01`); if (day >= today) put(day, { kind: 'pay', time: '', done: false, item: s }); });
+  const order = { task: 0, content: 1, pay: 2 };
+  Object.values(out).forEach((list) => list.sort((a, b) => a.done - b.done || (a.time || '99').localeCompare(b.time || '99') || order[a.kind] - order[b.kind]));
+  return out;
+}
+
 // ---------- Socials ----------
 export const CONTENT_TYPES = ['Storytelling', 'B-roll', 'Talking head', 'Meme', 'Text overlay video', 'Carousel', 'Other'];
 export const STAGES = ['Idea', 'Filming', 'Editing', 'Ready', 'Posted'];

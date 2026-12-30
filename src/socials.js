@@ -17,7 +17,7 @@ export const resetSocials = () => { part = 'bank'; type = ''; picked = ''; };
 const num = (n) => Number(n).toLocaleString('en-NG');
 const plural = (n, word) => `${num(n)} ${word}${n === 1 ? '' : 's'}`;
 const TYPE_ICONS = { Storytelling: 'book', 'B-roll': 'film', 'Talking head': 'face', Meme: 'laugh', 'Text overlay video': 'text', Carousel: 'cards' };
-const typeIcon = (t) => icon(TYPE_ICONS[t] || 'star');
+export const typeIcon = (t) => icon(TYPE_ICONS[t] || 'star');
 
 // ---------- Content bank ----------
 const isLate = (c) => Boolean(c.date && c.date < today());
@@ -36,8 +36,8 @@ export function homeContent() {
     : h`<button class="addcard" data-act="contentEdit"><i>${icon('plus')}</i><span><b>${posted ? 'Posted! What\u2019s next?' : 'What do you want to create?'}</b><small>${posted ? 'Add your next idea' : 'Add to your content bank'}</small></span></button>`}</section>`;
 }
 
-export function contentSheet(id) {
-  const c = find(id) || { type: 'Storytelling', stage: 'Idea', date: today() };
+export function contentSheet(id, day = today()) {
+  const c = find(id) || { type: 'Storytelling', stage: 'Idea', date: day };
   const r = c.results || {};
   sheet(id ? 'Change content' : 'Add content', h`${field('Title', 'title', c.title || '', 'required maxlength="120" placeholder="What is it about?"')}
     <fieldset><legend>What type is it?</legend>${chips('type', L.CONTENT_TYPES, [c.type], 'radio')}</fieldset>
@@ -190,7 +190,7 @@ export function socialView() {
 
 export const socialActions = {
   social: (e) => { part = e.part; go('social'); },
-  contentEdit: (e) => contentSheet(e.id), contentType: (e) => { type = e.type; render(true); },
+  contentEdit: (e) => contentSheet(e.id, e.day), contentType: (e) => { type = e.type; render(true); },
   contentPosted: (e) => { db.save('content', e.id, { stage: 'Posted', posted: today() }); toast('Posted. Well done for showing up.'); },
   account: (e) => accountSheet(e.id), accountPick: (e) => { picked = e.id; render(true); }, stat: (e) => statSheet(e.account, e.id),
 };
