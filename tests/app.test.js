@@ -11,6 +11,10 @@ const email = `ada${Date.now()}@example.com`;
 await step('create an account', async () => {
   await page.goto(url);
   await shot('1-sign-in');
+  // The title stays on one line, with its flower after the last letter.
+  const [title, petal] = [await page.locator('.sign h1').boundingBox(), await page.locator('.sign .flower').boundingBox()];
+  assert.ok(title.height < 100 && title.width > 150, 'the DOAP title is squeezed');
+  assert.ok(petal.x >= title.x + title.width - 4, 'the flower sits on the title');
   await page.fill('[name=email]', email); await page.fill('[name=password]', 'short');
   await page.click('[value=new]'); await sees('at least 8');
   await page.fill('[name=password]', 'correct-horse'); await page.click('[value=new]');
