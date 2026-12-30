@@ -52,16 +52,16 @@ function plant({ id, done }, i, all) {
   if (done && !seen.has(id)) seen.set(id, performance.now());
   if (!done) seen.delete(id);
   const open = done ? `--open:${-Math.round(performance.now() - seen.get(id))}ms` : '';
-  return h`<g transform="translate(${x.toFixed(1)} ${(96 - 12 * Math.sin((Math.PI * x) / 320)).toFixed(1)})"><g class="stem" style="${open};--lag:${-(n % 5) * 700}ms"><path d="M0 4Q${n % 2 ? 5 : -5} ${-tall / 2} 0 ${-tall}M0 ${-tall / 3}q${n % 2 ? 9 : -9}-2 ${n % 2 ? 11 : -11}-10"/>
+  return h`<g transform="translate(${x.toFixed(1)} ${82})"><g class="stem" style="${open};--lag:${-(n % 5) * 700}ms"><path d="M0 16V4Q${n % 2 ? 5 : -5} ${-tall / 2} 0 ${-tall}M0 ${-tall / 3}q${n % 2 ? 9 : -9}-2 ${n % 2 ? 11 : -11}-10"/>
     <g transform="translate(0 ${-tall})">${done ? h`<g class="bloom kind${n % 3}">${[0, 72, 144, 216, 288].map((a) => h`<ellipse cy="-8" rx="5.200" ry="6.500" transform="rotate(${a})"/>`)}<circle r="4"/></g>` : h`<ellipse class="bud" cy="-3" rx="4" ry="6"/>`}</g></g></g>`;
 }
+// It grows along the bottom of the greeting. `words` goes after the count of things to do.
 export function garden() {
   if (seenDay !== today()) { seen.clear(); seenDay = today(); }
   const all = plants(state.tasks, state.habits, state.habitlog, today());
   const n = all.filter((p) => p.done).length;
-  const words = !n ? 'Finish something and a flower opens here' : n === all.length ? 'Everything is in bloom today' : `${n} ${n === 1 ? 'flower' : 'flowers'} open so far today`;
-  const shown = all.slice(0, 14);
-  return h`<section><h2>Today\u2019s garden</h2><div class="garden" style="${inStep()}"><svg viewBox="0 0 320 120" aria-hidden="true"><path class="hill" d="M0 98Q160 70 320 98V120H0z"/>${shown.map(plant)}</svg><p>${words}</p></div></section>`;
+  const words = !all.length ? '' : !n ? 'Finish one and a flower opens.' : n === all.length ? 'Full bloom.' : `${n} ${n === 1 ? 'flower' : 'flowers'} open.`;
+  return { words, picture: h`<div class="garden" style="${inStep()}" aria-hidden="true"><svg viewBox="0 0 320 96">${all.slice(0, 14).map(plant)}</svg><i class="hill"></i></div>` };
 }
 
 // ---------- Petals ----------
