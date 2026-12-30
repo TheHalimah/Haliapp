@@ -20,7 +20,6 @@
   .folder { position: relative; } .folders .folder { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; background: var(--two); border-radius: 4px 20px 20px 20px; padding: 20px 18px; } .folders .folder:first-child { background: var(--one); } .folders .folder:last-child { background: var(--three); }
   .folder::before { content: ''; position: absolute; left: 0; bottom: calc(100% - 1px); width: 92px; height: 15px; background: inherit; border-radius: 12px 12px 0 0; clip-path: polygon(0 0, 78% 0, 100% 100%, 0 100%); }
   .folders .icon { grid-row: 1 / 3; width: 26px; height: 26px; color: var(--link); } .folders b { font-size: 17px; } .folders .folder { transition: translate .15s; } .folders .folder:hover { translate: 0 -3px; }
-  .garden svg { height: 200px; background: var(--card); }
   .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; } .days button { display: grid; justify-items: center; gap: 4px; padding: 8px 0; border-radius: 14px; } .days button:hover { background: var(--raise); } .days b { font-size: 17px; } .days small { font-size: 13px; } .days [aria-current] { background: var(--fill); color: var(--on); } .days [aria-current] small { color: inherit; } .days [aria-current] .mark:not(.pay, .late) { background: var(--on); }
 
   /* Money */
