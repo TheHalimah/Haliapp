@@ -512,7 +512,7 @@ const forms = {
     }
   },
 };
-const signView = () => h`<section class="sign"><div class="mark"><h1>DOAP</h1>${flower()}</div><p class="full">Diary of a Phlegmatic</p><p>Your money, your mind and your days, in one private place.</p>
+const signView = () => h`<section class="sign"><div class="logo"><h1>DOAP</h1>${flower()}</div><p class="full">Diary of a Phlegmatic</p><p>Your money, your mind and your days, in one private place.</p>
   <form data-form="sign">${field('Email', 'email', '', 'type="email" autocomplete="email" required')}${field('Password', 'password', '', 'type="password" autocomplete="current-password"')}<p class="error" role="alert"></p><button class="btn wide" value="in">Sign in</button><button class="btn wide quiet" value="new">First time? Create account</button><button class="link" value="reset">I forgot my password</button></form></section>`;
 
 // ---------- Moving around ----------
