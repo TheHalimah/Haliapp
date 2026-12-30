@@ -39,7 +39,19 @@ export function moneyMonth(day = dayKey(), payday = 25) {
 
 export const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && dayKey(fromKey(s)) === s;
 
-export const partyKey = (tx) => `${tx.dir}-${String(tx.who || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().slice(0, 40)}`.replace(/ /g, '_');
+// Card payments arrive as "WPUR @TERMINAL/REFERENCE Shop". The reference is new every time, so
+// only the shop's name is kept, for reading and for remembering what it was for.
+export function payee(who) {
+  const text = String(who || '').trim();
+  const card = /^[A-Z]+\s+@\w+\/(\S*?www\.|[\w-]*\d[\w-]*\s+)(.+)$/i.exec(text);
+  const name = card && card[2].replace(/[.\s]+$/, '');
+  return name ? name[0].toUpperCase() + name.slice(1) : text;
+}
+// These companies collect money for many different shops, so one answer can't cover them all.
+const COLLECTORS = /korapay|paystack|flutterwave|interswitch|monnify|remita|opay|moniepoint/i;
+const keyName = (who) => (COLLECTORS.test(who) ? String(who) : payee(who));
+
+export const partyKey = (tx) => `${tx.dir}-${keyName(tx.who).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().slice(0, 40)}`.replace(/ /g, '_');
 
 // All the words of one of the person's own names must appear. A shared surname alone
 // is not enough, because relatives send money too.
@@ -77,6 +89,17 @@ export function totals(list, from, to) {
   // Money moved into savings has left the account, but it has not been spent.
   const saved = byCategory.Savings || 0;
   return { income: sum('in'), spent: sum('out') - saved, saved, byCategory };
+}
+
+// The payments behind one line of the budget, biggest first. They add up to its `byCategory` total.
+export const paymentsFor = (list, cat, from, to) => list.filter((t) => t.dir === 'out' && t.date >= from && t.date <= to && t.category !== TRANSFER && (t.category || 'Not sorted yet') === cat)
+  .sort((a, b) => b.amount - a.amount);
+
+// Every day with something on it, newest first, with what was spent and received that day.
+export function byDay(list, from, to) {
+  const days = {};
+  for (const t of list) if (t.date >= from && t.date <= to) (days[t.date] ||= []).push(t);
+  return Object.keys(days).sort().reverse().map((day) => ({ day, list: days[day], ...totals(days[day], day, day) }));
 }
 
 export function budgetStatus(items = [], byCategory = {}) {

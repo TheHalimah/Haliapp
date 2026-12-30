@@ -79,6 +79,20 @@ test('dates', () => {
   assert.equal(L.addMonths('2026-12', 1), '2027-01'); assert.equal(L.isDay('2026-02-30'), false);
   assert.notEqual(L.promptFor('2026-12-24'), L.promptFor('2026-12-25'));
 });
+test('card payments show the shop, and a new reference is still the same shop', () => {
+  const a = 'WPUR @1ABC0002/12345678901 Example Store', b = 'WPUR @1ABC0002/99999999999 Example Store';
+  assert.equal(L.payee(a), 'Example Store'); assert.equal(L.payee('WPUR @1ABC0002/isc-aB3xY-extwww.korapay.'), 'Korapay'); assert.equal(L.payee('CORNER SHOP'), 'CORNER SHOP');
+  assert.equal(L.payee('WPUR @1ABC0002/12345678901'), 'WPUR @1ABC0002/12345678901'); assert.equal(L.payee(), '');
+  assert.equal(L.partyKey({ dir: 'out', who: a }), L.partyKey({ dir: 'out', who: b }));
+  assert.notEqual(L.partyKey({ dir: 'out', who: 'WPUR @1ABC0002/isc-aB3xY-extwww.korapay.' }), L.partyKey({ dir: 'out', who: 'WPUR @1ABC0002/isc-zZ9qQ-extwww.korapay.' }));
+});
+test('spending by day and by budget add up to the month', () => {
+  const list = [['2026-12-28', 300, 'Subscriptions'], ['2026-12-28', 900, 'Subscriptions'], ['2026-12-29', 50, ''], ['2026-12-29', 700, L.TRANSFER], ['2026-12-29', 80, 'Savings'], ['2026-11-01', 9, 'Subscriptions']].map(([date, amount, category]) => ({ dir: 'out', date, amount, category }));
+  const { byCategory } = L.totals(list, '2026-12-25', '2027-01-24');
+  assert.deepEqual(L.paymentsFor(list, 'Subscriptions', '2026-12-25', '2027-01-24').map((t) => t.amount), [900, 300]); assert.equal(byCategory.Subscriptions, 1200);
+  assert.deepEqual(L.paymentsFor(list, 'Not sorted yet', '2026-12-25', '2027-01-24').map((t) => t.amount), [50]);
+  assert.deepEqual(L.byDay(list, '2026-12-25', '2027-01-24').map((d) => [d.day, d.spent, d.list.length]), [['2026-12-29', 50, 3], ['2026-12-28', 1200, 2]]);
+});
 test('support nudge', () => {
   const day = (score, moods = []) => ({ checkin: { score, moods } });
   assert.equal(L.needsSupport({ '2026-12-24': day(2), '2026-12-23': day(1), '2026-12-20': day(2) }, '2026-12-24'), true);
