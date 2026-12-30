@@ -1,0 +1,43 @@
+/* On a computer: a floating panel on the left holds every menu, and pages become dashboards.
+   Below 1000px nothing here applies except the first line, so phones keep their own layout. */
+.pc, #menu .pc { display: none; } .col { display: contents; } .col > * { min-width: 0; }
+@media (min-width: 1000px) {
+  .pc { display: block; }
+  body:not(.out) { padding: 0 24px 32px 296px; } .bar, .tabs { display: none; }
+  main { max-width: 1240px; padding: 24px 0; gap: 24px; } body.out main { max-width: 480px; }
+
+  /* The floating panel is the phone's menu, always open */
+  body:not(.out) #menu { display: flex; flex-direction: column; gap: 1px; inset: 20px auto 20px 20px; width: 252px; height: auto; max-height: none; padding: 16px 12px 12px; border-radius: 30px; box-shadow: 0 12px 36px rgb(90 60 30 / .13); scrollbar-width: none; }
+  #menu .pc { display: flex; } #menu button { min-height: 38px; flex: none; font-size: 15px; gap: 12px; } #menu .icon { width: 20px; height: 20px; } #menu h2 { font-size: 13px; padding: 9px 10px 2px; }
+  #menu [aria-current], #menu [aria-current]:hover { background: var(--one); font-weight: 600; } #menu .brand { align-items: center; gap: 6px; margin: 0; padding: 0 10px 10px; font: 500 30px/1 var(--title); } .brand .flower { width: 26px; margin-top: -10px; }
+  #menu .say { justify-content: center; min-height: 48px; margin-bottom: 10px; background: var(--fill); color: var(--on); border-radius: 99px; font-weight: 600; } #menu .say .icon { color: inherit; } #menu .say:hover { background: var(--fill); }
+  #menu .mine { margin-top: auto; min-height: 56px; padding: 6px 10px; } .mine .face { width: 38px; height: 38px; font-size: 18px; } .mine small { display: block; font-weight: 400; font-size: 13px; } #menu .mine[aria-current] { background: var(--one); }
+
+  /* Home and Money: a wide column and a narrow one */
+  .step { max-width: 420px; width: 100%; margin-inline: auto; } .page .step { max-width: none; }
+  .col { display: grid; gap: 24px; align-content: start; min-width: 0; }
+  .folders { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 14px; margin-top: 28px; }
+  .folder { position: relative; } .folders .folder { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; background: var(--two); border-radius: 4px 20px 20px 20px; padding: 20px 18px; } .folders .folder:first-child { background: var(--one); } .folders .folder:last-child { background: var(--three); }
+  .folder::before { content: ''; position: absolute; left: 0; bottom: calc(100% - 1px); width: 92px; height: 15px; background: inherit; border-radius: 12px 12px 0 0; clip-path: polygon(0 0, 78% 0, 100% 100%, 0 100%); }
+  .folders .icon { grid-row: 1 / 3; width: 26px; height: 26px; color: var(--link); } .folders b { font-size: 17px; } .folders .folder { transition: translate .15s; } .folders .folder:hover { translate: 0 -3px; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; } .days button { display: grid; justify-items: center; gap: 4px; padding: 8px 0; border-radius: 14px; } .days button:hover { background: var(--raise); } .days b { font-size: 17px; } .days small { font-size: 13px; } .days [aria-current] { background: var(--fill); color: var(--on); } .days [aria-current] small { color: inherit; } .days [aria-current] .mark:not(.pay, .late) { background: var(--on); }
+
+  /* Money */
+  [data-page=money] .ring { width: 264px; } .pots { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  /* Tasks, notes and the calendar */
+  .board { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; } [data-page=plan] main > .btn, [data-page=social] main > .btn { justify-self: start; } .parts { max-width: 460px; width: 100%; }
+  .card.folder { margin-top: 14px; border-radius: 4px 24px 24px 24px; background: var(--one); padding: 20px; } .card.folder + .folder { background: var(--two); } .card.folder::before { width: 128px; height: 18px; }
+  .folder .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 14px; } .folder .list li { border: 0; padding: 0 !important; } .folder .tx { align-items: flex-start; min-height: 104px; padding: 16px; border-radius: 16px; background: var(--card); } .folder .tx b { display: block; font-size: 17px; margin-bottom: 4px; } .folder .tx .icon { width: 18px; color: var(--link); }
+  .cal .month button { min-height: 84px; font-size: 17px; } .cal .month { padding: 18px 16px; }
+
+  /* The journal and notes are a sheet of paper on the desk */
+  body.journal main { max-width: 860px; padding: 24px 0; gap: 24px; } .page { box-shadow: none; clip-path: none; border-radius: 28px; } .page:not(.lined) { padding: 24px 40px 48px; } .below { margin: 0; padding: 0; } .tools { top: 0; } .page:has(+ .below:empty) { min-height: calc(100dvh - 48px); }
+  [data-page=me] main, [data-page=recap] main { max-width: 760px; }
+  /* Sheets open in the middle of the screen */
+  .sheet { margin: auto; max-width: 540px; border-radius: 28px; } #toast { bottom: 32px; }
+}
+@media (min-width: 1180px) {
+  [data-page=today] main, [data-page=money] main { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } [data-page=money] main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+  [data-page=today] main > :not(.col), [data-page=money] main > :not(.col), .col.three { grid-column: 1 / -1; } .col.three { grid-template-columns: repeat(3, 1fr); align-items: start; }
+  [data-page=calendar] .cal:has(.month) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; } [data-page=calendar] .cal > .step { grid-column: 1 / -1; }
+}
